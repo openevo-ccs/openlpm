@@ -46,7 +46,7 @@ const VOCABULARY_MAPPING = {
   'Kooperative Lernformen': 'OE-METHOD-cooperative-learning',
   'Konzeptuelles Lernen': 'OE-METHOD-concept-based-teaching',
   'Analogien und Vergleiche': 'OE-METHOD-analogy-mapping',
-  'Narrativer Zugang': 'OE-METHOD-narrative-pedagogy',
+  'Narrativer Zugang': 'OE-METHOD-story-based-learning', // merged into Story-Based Learning on 2026-11-29 (Susan Hanisch)
   // Broader than this specific MethodsBase record (NetLogo ABMs
   // specifically) -- closest real match available, not an exact one. See
   // this script's own README note / methodsbase PR #1's discussion.

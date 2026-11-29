@@ -199,6 +199,7 @@ export const TAG_READINGS: Record<TagField, Record<string, string>> = {
     digital: 'Digital',
     außerschulisch: 'Out-of-school',
     'kritisch/reflexiv': 'Critical/reflective',
+    'story-basiert': 'Story-based',
   },
   // Disciplines (Susan Hanisch, feedback 3bef962e, 2026-11-18). Unlike the two lists above the stored term is the English name.
   disciplineTags: {
@@ -290,6 +291,7 @@ export const TAG_GENERAL_METHODS: Record<string, string> = {
   bewegt: 'OE-METHOD-movement-based-learning',
   digital: 'OE-METHOD-digital-media-integration',
   außerschulisch: 'OE-METHOD-out-of-school-learning',
+  'story-basiert': 'OE-METHOD-story-based-learning',
 }
 
 /**
