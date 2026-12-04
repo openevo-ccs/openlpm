@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { fillVisibleEmails } from './user-emails'
 
 type Client = SupabaseClient<any, any, any>
 
@@ -177,16 +178,18 @@ export async function listEditLog(
 ): Promise<{ data: EditLogRow[]; error: Error | null }> {
   let query = (supabase as any)
     .from('content_edit_log')
-    .select('*, editor:edited_by(email), session:session_id(note)')
+    .select('*, editor:edited_by(id, name), session:session_id(note)')
     .order('edited_at', { ascending: false })
     .limit(opts.limit ?? 100)
   if (opts.table) query = query.eq('table_name', opts.table)
   if (opts.recordId) query = query.eq('record_id', opts.recordId)
   const { data, error } = await query
   if (error) return { data: [], error }
+  // Addresses are hidden from other accounts (migrations 260 and 261): show the address when visible, else the name.
+  await fillVisibleEmails(supabase, data ?? [], (r: any) => r.editor)
   const rows: EditLogRow[] = (data ?? []).map((r: any) => ({
     ...r,
-    editor_email: r.editor?.email,
+    editor_email: r.editor?.email || r.editor?.name || undefined,
     session_note: r.session?.note ?? null,
   }))
   return { data: rows, error: null }

@@ -34,13 +34,13 @@ export async function logActivity(
 }
 
 export interface ActivityEntry extends ActivityLogRow {
-  actor: { name: string; email: string } | null
+  actor: { name: string } | null
 }
 
 export async function listRecentActivity(supabase: Client, projectId: string, limit = 8): Promise<ActivityEntry[]> {
   const { data } = await supabase
     .from('activity_log')
-    .select('*, actor:users(name, email)')
+    .select('*, actor:users(name)')
     .eq('project_id', projectId)
     .order('created_at', { ascending: false })
     .limit(limit)

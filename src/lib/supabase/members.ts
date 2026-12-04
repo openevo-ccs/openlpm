@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
 import { logActivity } from './activity'
+import { fillVisibleEmails, findUserByEmail } from './user-emails'
 
 type Client = SupabaseClient<Database>
 
@@ -20,10 +21,11 @@ export async function listMembers(supabase: Client, projectId: string): Promise<
   // (user_id and invited_by), so a bare `users(...)` embed is ambiguous.
   const { data } = await supabase
     .from('project_members')
-    .select('id, role, source_federation_id, user:users!project_members_user_id_fkey(id, email, name, avatar_url)')
+    .select('id, role, source_federation_id, user:users!project_members_user_id_fkey(id, name, avatar_url)')
     .eq('project_id', projectId)
     .order('created_at', { ascending: true })
-  return (data ?? []) as unknown as MemberWithUser[]
+  // Addresses come separately: owners, maintainers and admins see them, other members see '' (migrations 260 and 261).
+  return fillVisibleEmails(supabase, (data ?? []) as unknown as MemberWithUser[], (m) => m.user)
 }
 
 export async function listPendingInvites(supabase: Client, projectId: string): Promise<InviteRow[]> {
@@ -67,7 +69,11 @@ export async function inviteMembers(
     const email = raw.trim().toLowerCase()
     if (!email) continue
 
-    const { data: existingUser } = await supabase.from('users').select('id').ilike('email', email).maybeSingle()
+    const { user: existingUser, error: lookupError } = await findUserByEmail(supabase, email)
+    if (lookupError) {
+      results.push({ email, outcome: 'error', detail: lookupError.message })
+      continue
+    }
 
     if (existingUser) {
       const { error } = await supabase
@@ -205,19 +211,29 @@ export interface UserSearchResult {
   avatar_url: string | null
 }
 
-/** Name-or-email search across every real OpenLPM account, for the "search by name" add-member flow. Excludes anyone already a member of this project or already asked. */
+/**
+ * Search for the "search by name" add-member flow: part of a name across every OpenLPM account, or an exact address
+ * (addresses are hidden since migration 261, so a partial address finds nobody). Excludes anyone already a member of
+ * this project or already asked. `email` is filled only when the person typed that exact address.
+ */
 export async function searchUsersToInvite(supabase: Client, projectId: string, query: string): Promise<UserSearchResult[]> {
   const trimmed = query.trim()
   if (trimmed.length < 2) return []
+  const isAddress = trimmed.includes('@')
+  const pattern = `%${trimmed.replace(/[%_\\]/g, (c) => `\\${c}`)}%`
 
-  const [{ data: users }, { data: members }, { data: pending }] = await Promise.all([
-    supabase.from('users').select('id, name, email, avatar_url').or(`name.ilike.%${trimmed}%,email.ilike.%${trimmed}%`).limit(10),
+  const [byName, byAddress, { data: members }, { data: pending }] = await Promise.all([
+    isAddress ? Promise.resolve({ data: [] as { id: string; name: string; avatar_url: string | null }[] }) : supabase.from('users').select('id, name, avatar_url').ilike('name', pattern).limit(10),
+    isAddress ? findUserByEmail(supabase, trimmed) : Promise.resolve({ user: null, error: null }),
     supabase.from('project_members').select('user_id').eq('project_id', projectId),
     (supabase as any).from('project_member_requests').select('user_id').eq('project_id', projectId).eq('status', 'pending'),
   ])
 
+  const found: UserSearchResult[] = byAddress.user
+    ? [{ ...byAddress.user, email: trimmed }]
+    : ((byName.data ?? []) as { id: string; name: string; avatar_url: string | null }[]).map((u) => ({ ...u, email: '' }))
   const exclude = new Set([...(members ?? []).map((m) => m.user_id), ...((pending ?? []) as { user_id: string }[]).map((p) => p.user_id)])
-  return (users ?? []).filter((u) => !exclude.has(u.id))
+  return found.filter((u) => !exclude.has(u.id))
 }
 
 export interface MemberRequestRow {
@@ -246,7 +262,7 @@ export async function createMemberRequest(supabase: Client, projectId: string, u
 
 export interface PendingRequestForUser extends MemberRequestRow {
   project: { id: string; name: string; slug: string }
-  requester: { name: string; email: string } | null
+  requester: { name: string } | null
 }
 
 /** Requests waiting on the SIGNED-IN user's own response -- shown on the project switcher page, the real post-login landing spot. */
@@ -257,7 +273,7 @@ export async function listMyPendingRequests(supabase: Client): Promise<PendingRe
   if (!currentUser) return []
   const { data } = await (supabase as any)
     .from('project_member_requests')
-    .select('*, project:projects(id, name, slug), requester:users!project_member_requests_requested_by_fkey(name, email)')
+    .select('*, project:projects(id, name, slug), requester:users!project_member_requests_requested_by_fkey(name)')
     .eq('user_id', currentUser.id)
     .eq('status', 'pending')
     .order('created_at', { ascending: false })
@@ -268,11 +284,11 @@ export async function listMyPendingRequests(supabase: Client): Promise<PendingRe
 export async function listPendingRequestsSent(supabase: Client, projectId: string): Promise<(MemberRequestRow & { user: UserSearchResult })[]> {
   const { data } = await (supabase as any)
     .from('project_member_requests')
-    .select('*, user:users!project_member_requests_user_id_fkey(id, name, email, avatar_url)')
+    .select('*, user:users!project_member_requests_user_id_fkey(id, name, avatar_url)')
     .eq('project_id', projectId)
     .eq('status', 'pending')
     .order('created_at', { ascending: false })
-  return data ?? []
+  return fillVisibleEmails(supabase, (data ?? []) as (MemberRequestRow & { user: UserSearchResult })[], (r) => r.user)
 }
 
 export async function respondToMemberRequest(supabase: Client, requestId: string, status: 'accepted' | 'declined') {

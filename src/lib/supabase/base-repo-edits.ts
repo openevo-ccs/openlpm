@@ -37,14 +37,14 @@ export async function listEdits(supabase: Client, repoKey: BaseRepoKey): Promise
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data, error } = await (supabase as any)
         .from('base_repo_record_edits')
-        .select(withNames ? '*, editor:users!base_repo_record_edits_edited_by_fkey(name, email)' : '*')
+        .select(withNames ? '*, editor:users!base_repo_record_edits_edited_by_fkey(name)' : '*')
         .eq('base_repo', repoKey)
         .order('edited_at', { ascending: true })
         .order('id', { ascending: true })
         .range(from, from + PAGE_SIZE - 1)
       if (error) { failed = true; break }
       const page = (data ?? []) as any[]
-      for (const r of page) all.push({ ...r, editor_name: r.editor?.name ?? r.editor?.email ?? undefined })
+      for (const r of page) all.push({ ...r, editor_name: r.editor?.name ?? undefined })
       if (page.length < PAGE_SIZE) break
     }
     if (!failed) return { edits: all, available: true }

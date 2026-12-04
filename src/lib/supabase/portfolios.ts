@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
+import { fillVisibleEmails, findUserByEmail } from './user-emails'
 
 type Client = SupabaseClient<Database>
 
@@ -103,13 +104,14 @@ export interface ShareGrant {
 export async function listShares(supabase: Client, portfolioId: string): Promise<ShareGrant[]> {
   const { data } = await supabase
     .from('portfolio_shares')
-    .select('id, can_review, user:users(id, name, email)')
+    .select('id, can_review, user:users(id, name)')
     .eq('portfolio_id', portfolioId)
-  return (data ?? []) as unknown as ShareGrant[]
+  // The portfolio's owner sees the addresses of the people it is shared with (migrations 260 and 261); others see ''.
+  return fillVisibleEmails(supabase, (data ?? []) as unknown as ShareGrant[], (s) => s.user)
 }
 
 export async function addShare(supabase: Client, portfolioId: string, email: string, canReview: boolean) {
-  const { data: user, error: lookupError } = await supabase.from('users').select('id').ilike('email', email.trim()).maybeSingle()
+  const { user, error: lookupError } = await findUserByEmail(supabase, email)
   if (lookupError) return { error: lookupError }
   if (!user) return { error: { message: `No OpenLPM account found for "${email}" yet -- they need to sign in at least once first.` } }
   return supabase.from('portfolio_shares').insert({ portfolio_id: portfolioId, user_id: user.id, can_review: canReview })

@@ -4,6 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Snapshot } from './types'
+import { fillVisibleEmails } from '@/lib/supabase/user-emails'
 
 type Client = SupabaseClient<any>
 
@@ -101,9 +102,11 @@ export interface Suggestion {
 export async function listSuggestions(supabase: Client, myId: string | null): Promise<{ items: Suggestion[]; available: boolean }> {
   const { data, error } = await (supabase as any)
     .from('schema_suggestions')
-    .select('*, author:users!schema_suggestions_created_by_fkey(name, email), schema_suggestion_agrees(user_id), schema_suggestion_comments(id, body, created_at, author:users!schema_suggestion_comments_created_by_fkey(name))')
+    .select('*, author:users!schema_suggestions_created_by_fkey(id, name), schema_suggestion_agrees(user_id), schema_suggestion_comments(id, body, created_at, author:users!schema_suggestion_comments_created_by_fkey(name))')
     .order('created_at', { ascending: false })
   if (error) return { items: [], available: false }
+  // Addresses are hidden from other accounts (migrations 260 and 261). Each person still sees their own, which the "mine" filter uses.
+  await fillVisibleEmails(supabase, data ?? [], (r: any) => r.author)
   const items = (data ?? []).map((r: any): Suggestion => ({
     ...r, author: r.author ?? null,
     agrees: (r.schema_suggestion_agrees ?? []).length, agreedByMe: !!myId && (r.schema_suggestion_agrees ?? []).some((a: any) => a.user_id === myId),

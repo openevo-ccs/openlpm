@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
+import { fillVisibleEmails } from './user-emails'
 
 type Client = SupabaseClient<Database>
 
@@ -90,8 +91,9 @@ export interface AdminDeletionRequest extends DeletionRequest {
 export async function listOpenDeletionRequests(supabase: Client): Promise<AdminDeletionRequest[]> {
   const { data } = await (supabase as any)
     .from('data_deletion_requests')
-    .select('id, user_id, requested_at, due_at, status, reason, user:user_id(name, email)')
+    .select('id, user_id, requested_at, due_at, status, reason, user:user_id(id, name)')
     .eq('status', 'open')
     .order('due_at', { ascending: true })
-  return (data ?? []) as AdminDeletionRequest[]
+  // Admins see the requester's address through visible_user_emails (migrations 260 and 261).
+  return fillVisibleEmails(supabase, (data ?? []) as AdminDeletionRequest[], (r) => r.user as { id?: string; email?: string | null } | null)
 }
