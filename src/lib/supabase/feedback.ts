@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
+import { fillVisibleEmails } from './user-emails'
 
 type Client = SupabaseClient<Database>
 type FeedbackRow = Database['public']['Tables']['feedback']['Row']
@@ -14,9 +15,10 @@ export interface FeedbackItem extends FeedbackRow {
 export async function listFeedback(supabase: Client): Promise<FeedbackItem[]> {
   const { data } = await supabase
     .from('feedback')
-    .select('*, submitter:users(name, email), project:projects(name, slug)')
+    .select('*, submitter:users(id, name), project:projects(name, slug)')
     .order('created_at', { ascending: false })
-  return (data ?? []) as unknown as FeedbackItem[]
+  // Admins see every submitter's address through visible_user_emails (migrations 260 and 261).
+  return fillVisibleEmails(supabase, (data ?? []) as unknown as FeedbackItem[], (f) => f.submitter as { id?: string; email?: string | null } | null)
 }
 
 export async function setFeedbackStatus(supabase: Client, id: string, status: 'open' | 'resolved') {

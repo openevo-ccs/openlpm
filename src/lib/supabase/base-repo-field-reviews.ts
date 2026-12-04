@@ -36,14 +36,14 @@ export async function listFieldReviews(supabase: Client, repoKey: BaseRepoKey): 
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data, error } = await (supabase as any)
         .from('base_repo_field_reviews')
-        .select(withNames ? '*, reviewer:users!base_repo_field_reviews_reviewed_by_fkey(name, email)' : '*')
+        .select(withNames ? '*, reviewer:users!base_repo_field_reviews_reviewed_by_fkey(name)' : '*')
         .eq('base_repo', repoKey)
         .order('reviewed_at', { ascending: true })
         .order('id', { ascending: true })
         .range(from, from + PAGE_SIZE - 1)
       if (error) { failed = true; break }
       const page = (data ?? []) as any[]
-      for (const r of page) all.push({ ...r, reviewer_name: r.reviewer?.name ?? r.reviewer?.email ?? undefined })
+      for (const r of page) all.push({ ...r, reviewer_name: r.reviewer?.name ?? undefined })
       if (page.length < PAGE_SIZE) break
     }
     if (!failed) return { reviews: all, available: true }

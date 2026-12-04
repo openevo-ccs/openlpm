@@ -164,8 +164,8 @@ export type NodeTextPatch = Partial<Pick<StructureNode, 'label_de' | 'label_en' 
 export async function currentReviewerName(supabase: Client): Promise<string> {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return 'unknown'
-  const { data } = await supabase.from('users').select('name, email').eq('id', user.id).maybeSingle()
-  return data?.name || data?.email || user.email || 'unknown'
+  const { data } = await supabase.from('users').select('name').eq('id', user.id).maybeSingle()
+  return data?.name || user.email || 'unknown'
 }
 
 /** Saves edited texts. A node that was reviewed goes back to ai-draft when its text changes, because the review no longer covers the new text. */

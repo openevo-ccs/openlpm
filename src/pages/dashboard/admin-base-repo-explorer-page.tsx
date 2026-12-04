@@ -1813,7 +1813,7 @@ function DetailPanel({
             ) : (
               posts.map((p) => (
                 <div key={p.id} style={{ fontSize: 12, marginBottom: 6 }}>
-                  <strong>{p.author?.name ?? p.author?.email ?? 'Someone'}</strong>: {p.content}
+                  <strong>{p.author?.name ?? 'Someone'}</strong>: {p.content}
                 </div>
               ))
             )}

@@ -1,4 +1,5 @@
 import type { createClient } from '@/lib/supabase/client'
+import { fillVisibleEmails, findUserByEmail } from './user-emails'
 
 // TeachingBase tab of the Base Repo Explorer (migrations 240 and 241): experts check the links a machine drafted between TeachingBase lessons and the other base repos.
 // The lessons come from teachingbase_snapshot (a copy, refreshed by scripts/sync_teachingbase_snapshot.mjs). Each judgement is a row in
@@ -242,8 +243,8 @@ export async function listVerdicts(supabase: Client): Promise<{ rows: VerdictRow
 export async function currentReviewer(supabase: Client): Promise<{ id: string; name: string } | null> {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
-  const { data } = await supabase.from('users').select('name, email').eq('id', user.id).maybeSingle()
-  return { id: user.id, name: data?.name || data?.email || user.email || 'unknown' }
+  const { data } = await supabase.from('users').select('name').eq('id', user.id).maybeSingle()
+  return { id: user.id, name: data?.name || user.email || 'unknown' }
 }
 
 /** Adds a verdict row. Changing a verdict is another call with the new value; nothing is overwritten. */
@@ -317,16 +318,22 @@ export async function listReviewers(supabase: Client): Promise<ReviewerRow[]> {
   const { data, error } = await (supabase as any).from('teachingbase_reviewers').select('user_id, added_at')
   if (error || !data || data.length === 0) return []
   const ids = (data as { user_id: string }[]).map((r) => r.user_id)
-  const { data: people } = await supabase.from('users').select('id, name, email').in('id', ids)
-  return reviewerRows(data as { user_id: string; added_at: string }[], (people ?? []) as PersonHit[])
+  const { data: people } = await supabase.from('users').select('id, name').in('id', ids)
+  // Admins manage this list and see addresses through visible_user_emails (migrations 260 and 261).
+  const withEmails = await fillVisibleEmails(supabase, (people ?? []) as PersonHit[], (p) => p)
+  return reviewerRows(data as { user_id: string; added_at: string }[], withEmails)
 }
 
-/** Finds existing OpenLPM accounts by name or email. */
+/** Finds existing OpenLPM accounts by part of a name, or by an exact address (addresses are hidden since migration 261). */
 export async function searchPeople(supabase: Client, query: string): Promise<PersonHit[]> {
   const q = cleanSearch(query)
   if (q.length < 2) return []
-  const { data } = await supabase.from('users').select('id, name, email').or(`name.ilike.%${q}%,email.ilike.%${q}%`).order('name', { ascending: true }).limit(10)
-  return (data ?? []) as PersonHit[]
+  if (q.includes('@')) {
+    const { user } = await findUserByEmail(supabase, q)
+    return user ? [{ id: user.id, name: user.name, email: q }] : []
+  }
+  const { data } = await supabase.from('users').select('id, name').ilike('name', `%${q}%`).order('name', { ascending: true }).limit(10)
+  return fillVisibleEmails(supabase, (data ?? []) as PersonHit[], (p) => p)
 }
 
 export async function addReviewer(supabase: Client, userId: string, addedBy: string): Promise<string | null> {

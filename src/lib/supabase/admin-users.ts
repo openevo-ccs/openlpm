@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
 import type { JoinRule, JoinRuleType, ProjectMemberRole } from './members'
 import type { ProjectRow } from './projects'
+import { fillVisibleEmails } from './user-emails'
 
 type Client = SupabaseClient<Database>
 
@@ -30,9 +31,10 @@ export interface AdminUserRow {
 export async function listAllUsers(supabase: Client): Promise<AdminUserRow[]> {
   const { data } = await (supabase as any)
     .from('users')
-    .select('id, email, name, avatar_url, role, blocked_at, created_at')
+    .select('id, name, avatar_url, role, blocked_at, created_at')
     .order('created_at', { ascending: true })
-  return (data ?? []) as AdminUserRow[]
+  // Admins see every address through visible_user_emails (migrations 260 and 261); the email column itself is hidden.
+  return fillVisibleEmails(supabase, (data ?? []) as AdminUserRow[], (u) => u)
 }
 
 /** The full project row -- kept as its own name since this module's callers already import it this way. */

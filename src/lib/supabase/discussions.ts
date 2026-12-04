@@ -60,13 +60,13 @@ export async function listTopicTags(supabase: Client, topicIds: string[]): Promi
 }
 
 export interface PostWithAuthor extends DiscussionPostRow {
-  author: { name: string; email: string } | null
+  author: { name: string } | null
 }
 
 export async function listPosts(supabase: Client, topicId: string): Promise<PostWithAuthor[]> {
   const { data } = await supabase
     .from('discussion_posts')
-    .select('*, author:users(name, email)')
+    .select('*, author:users(name)')
     .eq('topic_id', topicId)
     .order('created_at', { ascending: true })
   return (data ?? []) as unknown as PostWithAuthor[]

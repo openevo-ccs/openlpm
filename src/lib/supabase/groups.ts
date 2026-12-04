@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
 import type { ProjectMemberRole } from './projects'
 import type { PortfolioEdge, PortfolioNode } from './portfolios'
+import { fillVisibleEmails } from './user-emails'
 
 type Client = SupabaseClient<Database>
 
@@ -90,10 +91,11 @@ export async function deleteGroup(supabase: Client, groupId: string) {
 export async function listGroupMembers(supabase: Client, groupId: string): Promise<GroupMember[]> {
   const { data } = await (supabase as any)
     .from('group_members')
-    .select('id, group_id, user_id, share_favorites, created_at, user:users(id, name, email)')
+    .select('id, group_id, user_id, share_favorites, created_at, user:users(id, name)')
     .eq('group_id', groupId)
     .order('created_at', { ascending: true })
-  return data ?? []
+  // Owners and maintainers of the space see members' addresses (migrations 260 and 261); others see ''.
+  return fillVisibleEmails(supabase, (data ?? []) as GroupMember[], (m) => m.user)
 }
 
 /** Every group in the project, plus the current user's own membership row (if any) in each -- one round trip for the whole "pick a group" list. */
@@ -103,7 +105,7 @@ export async function listGroupsWithMyMembership(supabase: Client, projectId: st
   if (!user || groups.length === 0) return groups.map((g) => ({ group: g, membership: null as GroupMember | null }))
   const { data: mine } = await (supabase as any)
     .from('group_members')
-    .select('id, group_id, user_id, share_favorites, created_at, user:users(id, name, email)')
+    .select('id, group_id, user_id, share_favorites, created_at, user:users(id, name)')
     .eq('user_id', user.id)
     .in('group_id', groups.map((g) => g.id))
   const byGroup = new Map<string, GroupMember>((mine ?? []).map((m: GroupMember) => [m.group_id, m]))
