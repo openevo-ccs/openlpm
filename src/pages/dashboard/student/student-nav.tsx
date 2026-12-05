@@ -55,7 +55,7 @@ const SEMINAR_TASKS = [
 // back (and add 'calendar' to JENA_STUDENT_PATHS in project-layout.tsx).
 const SHOW_WOCHENPLAN = false
 
-export function StudentNav({ slug, groupsEnabled, templateId }: { slug: string; groupsEnabled: boolean; templateId?: string | null }) {
+export function StudentNav({ slug, groupsEnabled, templateId, canManage }: { slug: string; groupsEnabled: boolean; templateId?: string | null; canManage?: boolean }) {
   const curriculumConnectionsConfig = getCurriculumConnectionsViewConfig(templateId ?? null)
   if (curriculumConnectionsConfig) {
     return <CurriculumConnectionsNav slug={slug} language={curriculumConnectionsConfig.language} />
@@ -90,6 +90,14 @@ export function StudentNav({ slug, groupsEnabled, templateId }: { slug: string; 
         <NavLink to={`${base}/calendar`} title="Wochenplan" className={({ isActive }) => (isActive ? 'active' : '')}>
           <CalendarRange size={14} /><span className="nav-label">Wochenplan</span>
         </NavLink>
+      )}
+      {canManage && (
+        <div className="student-nav-section">
+          <p className="muted student-nav-group">LEHRENDE</p>
+          <NavLink to={`${base}/arbeiten`} title="Arbeiten der Studierenden" className={({ isActive }) => (isActive ? 'active' : '')}>
+            <ClipboardList size={14} /><span className="nav-label">Arbeiten der Studierenden</span>
+          </NavLink>
+        </div>
       )}
       {groupsEnabled && (
         <div className="student-nav-section" data-tour="sidebar.gruppen">

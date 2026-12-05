@@ -47,6 +47,7 @@ import JoinPage from '@/pages/join-page'
 import WelcomePage from '@/pages/welcome-page'
 import StudentWorkPage from '@/pages/dashboard/student/student-work-page'
 import StudentMethodsTaskPage from '@/pages/dashboard/student/student-methods-task-page'
+import StudentWorkOverviewPage from '@/pages/dashboard/student/student-work-overview-page'
 import ProjectIndexRouter from '@/pages/dashboard/student/index-router'
 import StudentLernzielePage from '@/pages/dashboard/student/student-lernziele-page'
 import StudentBasiskonzeptePage from '@/pages/dashboard/student/student-basiskonzepte-page'
@@ -171,6 +172,8 @@ export default function App() {
             <Route path="aufgabe1" element={<StudentWorkPage />} />
             {/* Aufgabe 2 "Unterrichtsmethoden": group task, visible to students since 2026-12-05 (Susan Hanisch). */}
             <Route path="aufgabe2" element={<StudentMethodsTaskPage />} />
+            {/* Teachers (owners, maintainers): all groups and students at a glance, read only (Susan Hanisch, 2026-12-05). */}
+            <Route path="arbeiten" element={<StudentWorkOverviewPage />} />
             <Route path="meine-arbeit" element={<Navigate to="../aufgabe1" replace />} />
             <Route path="coverage" element={<ComparisonOnly><ComparisonCoveragePage /></ComparisonOnly>} />
             <Route path="network" element={<ComparisonOnly><ComparisonNetworkPage /></ComparisonOnly>} />
