@@ -57,6 +57,7 @@ export const TOUR_PAGES: TourPage[] = [
   { path: 'basiskonzepte/detail', label: 'Basiskonzepte (Details zu den Basiskonzepten)', templates: 'jena' },
   { path: 'planen', label: 'KI-Prompt-Generator', templates: 'jena' },
   { path: 'aufgabe1', label: 'Meine Arbeit (Aufgabe 1)', templates: 'jena' },
+  { path: 'aufgabe2', label: 'Meine Arbeit (Aufgabe 2: Unterrichtsmethoden)', templates: 'jena' },
   { path: 'groups', label: 'Gruppen', templates: 'jena' },
 ]
 
