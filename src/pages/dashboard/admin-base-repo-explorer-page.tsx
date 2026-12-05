@@ -1235,7 +1235,7 @@ function FieldValue({ value, idLabels, lang }: { value: unknown; idLabels?: Map<
     const chip = found && found !== lang ? <LangChip lang={found} uiLang="en" /> : null
     return text
       ? <span style={{ whiteSpace: 'pre-wrap' }}>{text.text}{chip}</span>
-      : <>{chip}<ol style={{ margin: '2px 0', paddingLeft: 18 }}>{list!.items.map((v, i) => <li key={i} style={{ marginBottom: 4 }}>{v}</li>)}</ol></>
+      : <>{chip}<ul style={{ margin: '2px 0', paddingLeft: 18 }}>{list!.items.map((v, i) => <li key={i} style={{ marginBottom: 4 }}>{v}</li>)}</ul></>
   }
   if (typeof value === 'string') {
     const resolved = idLabels?.get(value)
@@ -1261,11 +1261,11 @@ function FieldValue({ value, idLabels, lang }: { value: unknown; idLabels?: Map<
     }
     if (value.every((v) => typeof v !== 'object' || v === null)) {
       return (
-        <ol style={{ margin: '2px 0', paddingLeft: 18 }}>
+        <ul style={{ margin: '2px 0', paddingLeft: 18 }}>
           {value.map((v, i) => (
             <li key={i} style={{ marginBottom: 4 }}>{String(v)}</li>
           ))}
-        </ol>
+        </ul>
       )
     }
     return (
@@ -1521,9 +1521,9 @@ function MethodsDetailSections({ data, recordId, methodRows, onOpenMethod, idLab
       {!!protocolSteps?.items.length && (
         <DetailRow label="Protocol steps">
           {tag(protocolSteps.lang)}
-          <ol style={{ margin: 0, paddingLeft: 18 }}>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
             {protocolSteps.items.map((s, i) => <li key={i} style={{ marginBottom: 4 }}>{clean(s, protocolSteps.lang)}</li>)}
-          </ol>
+          </ul>
         </DetailRow>
       )}
       {!!teacherTips?.items.length && (
