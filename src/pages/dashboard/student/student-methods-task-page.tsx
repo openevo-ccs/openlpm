@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, ChevronDown, ChevronUp, FileText, Plus, Star, Trash2, Users } from 'lucide-react'
 import type { ProjectOutletContext } from '../project-layout'
 import { compareTopicsByCurriculumOrder, descriptionBelowTitle, listTopics, type TopicListItem } from '@/lib/supabase/curriculum'
 import { MethodDetailCard } from '@/components/method-detail-card'
 import { ApproachChips, methodNameDe } from '@/components/goal-methods-section'
-import { getGroupFavoritesSynthesis, listGroupMembers, listGroupsWithMyMembership, type ProjectGroup } from '@/lib/supabase/groups'
+import { getGroupFavoritesSynthesis, listGroupMembers, listGroups, listGroupsWithMyMembership, type ProjectGroup } from '@/lib/supabase/groups'
 import { groupByLernziel, listGoalMethodSuggestions, listMethodRecordsById, type GoalMethodSuggestion } from '@/lib/supabase/goal-methods'
 import type { MethodsBaseRecord } from '@/lib/supabase/methodsbase'
 import {
@@ -43,6 +43,9 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'abgabe', label: 'Abgabe' },
 ]
 
+// Teachers (owners and maintainers) can open the work of any group, read only (Susan Hanisch, 2026-12-05).
+const ReadOnlyCtx = createContext(false)
+
 type SaveGroup = (kind: GroupWorkKind, key: string, payload: Record<string, any>) => Promise<void>
 type RemoveGroup = (kind: GroupWorkKind, key: string) => Promise<void>
 type EntryOf = (kind: GroupWorkKind, key: string) => GroupWorkEntry | null
@@ -51,11 +54,15 @@ const POLL_MS = 30000
 const FIT_LABEL: Record<string, string> = { strong: 'Passt gut', possible: 'Auch möglich' }
 
 export default function StudentMethodsTaskPage() {
-  const { project, supabase, defaultBranchId } = useOutletContext<ProjectOutletContext>()
+  const { project, role, supabase, defaultBranchId } = useOutletContext<ProjectOutletContext>()
   const projectId = project.id
+  const canTeach = role === 'owner' || role === 'maintainer'
+  const [searchParams] = useSearchParams()
+  const wantedGroup = searchParams.get('gruppe')
 
   const [tab, setTab] = useState<Tab>('bewerten')
   const [myGroups, setMyGroups] = useState<ProjectGroup[] | null>(null)
+  const [pickGroups, setPickGroups] = useState<ProjectGroup[]>([])
   const [groupId, setGroupId] = useState<string | null>(null)
   const [entries, setEntries] = useState<GroupWorkEntry[] | null>(null)
   const [topics, setTopics] = useState<TopicListItem[] | null>(null)
@@ -67,10 +74,13 @@ export default function StudentMethodsTaskPage() {
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
   useEffect(() => {
-    listGroupsWithMyMembership(supabase, projectId).then((all) => {
+    listGroupsWithMyMembership(supabase, projectId).then(async (all) => {
       const mine = all.filter((g) => g.membership).map((g) => g.group)
       setMyGroups(mine)
-      setGroupId((cur) => cur ?? mine[0]?.id ?? null)
+      // A teacher can pick any group of the space; a student only their own.
+      const pick = canTeach ? await listGroups(supabase, projectId) : mine
+      setPickGroups(pick)
+      setGroupId((cur) => cur ?? (wantedGroup && pick.some((g) => g.id === wantedGroup) ? wantedGroup : mine[0]?.id ?? pick[0]?.id ?? null))
     })
     listTopics(supabase, projectId, defaultBranchId).then(setTopics)
     loadFavoriteTimes(supabase).then((f) => setOwnFavorites(f.map((x) => x.id)))
@@ -78,12 +88,21 @@ export default function StudentMethodsTaskPage() {
       setSuggestionRows(rows)
       listMethodRecordsById(supabase, rows.map((r) => r.method_id)).then(setMethodRecords)
     })
-  }, [supabase, projectId, defaultBranchId])
+  }, [supabase, projectId, defaultBranchId, canTeach, wantedGroup])
 
-  const loadGroup = useCallback(async (gid: string) => {
+  const readOnly = canTeach && !!groupId && !(myGroups ?? []).some((g) => g.id === groupId)
+
+  const loadGroup = useCallback(async (gid: string, asTeacher: boolean) => {
     const [e, fav, members] = await Promise.all([listGroupWorkEntries(supabase, gid), getGroupFavoritesSynthesis(supabase, gid), listGroupMembers(supabase, gid)])
     setEntries(e)
-    setGroupFavorites(fav)
+    if (asTeacher) {
+      // A teacher sees the stars of every member, not only of those who share them with the group.
+      const ids = members.map((m) => m.user_id)
+      const { data: rows } = ids.length ? await (supabase as any).from('user_favorite_learning_goals').select('user_id, data_object_id').in('user_id', ids) : { data: [] }
+      const counts = new Map<string, number>()
+      for (const r of (rows ?? []) as { data_object_id: string }[]) counts.set(r.data_object_id, (counts.get(r.data_object_id) ?? 0) + 1)
+      setGroupFavorites({ counts, sharingMemberCount: members.length })
+    } else setGroupFavorites(fav)
     setMemberNames(members.map((m) => (m.user?.name ?? '').trim()).filter((n) => n && !n.includes('@')))
   }, [supabase])
 
@@ -91,15 +110,15 @@ export default function StudentMethodsTaskPage() {
   useEffect(() => {
     if (!groupId) return
     setEntries(null)
-    void loadGroup(groupId)
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadGroup(groupId) }, POLL_MS)
+    void loadGroup(groupId, readOnly)
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadGroup(groupId, readOnly) }, POLL_MS)
     return () => window.clearInterval(timer)
-  }, [groupId, loadGroup])
+  }, [groupId, loadGroup, readOnly])
 
   const entryOf: EntryOf = useCallback((kind, key) => entries?.find((e) => e.kind === kind && e.entry_key === key) ?? null, [entries])
 
   const save: SaveGroup = useCallback(async (kind, key, payload) => {
-    if (!groupId) return
+    if (!groupId || readOnly) return
     const now = new Date().toISOString()
     setEntries((prev) => {
       const list = prev ?? []
@@ -111,15 +130,15 @@ export default function StudentMethodsTaskPage() {
     const { error } = await saveGroupWorkEntry(supabase, projectId, groupId, kind, key, payload)
     if (!error) void logStudentEvent(supabase, projectId, 'work_saved', { kind, group_task: 'aufgabe2' })
     setSaveState(error ? 'error' : 'saved')
-  }, [supabase, projectId, groupId])
+  }, [supabase, projectId, groupId, readOnly])
 
   const remove: RemoveGroup = useCallback(async (kind, key) => {
-    if (!groupId) return
+    if (!groupId || readOnly) return
     setEntries((prev) => (prev ?? []).filter((e) => !(e.kind === kind && e.entry_key === key)))
     setSaveState('saving')
     const { error } = await deleteGroupWorkEntry(supabase, groupId, kind, key)
     setSaveState(error ? 'error' : 'saved')
-  }, [supabase, groupId])
+  }, [supabase, groupId, readOnly])
 
   const suggestionsByGoal = useMemo(() => groupByLernziel(suggestionRows ?? []), [suggestionRows])
   const groupGoals = useMemo(() => {
@@ -127,7 +146,7 @@ export default function StudentMethodsTaskPage() {
     return (topics ?? []).filter((t) => ids.has(t.id)).sort(compareTopicsByCurriculumOrder)
   }, [topics, ownFavorites, groupFavorites])
 
-  const group = myGroups?.find((g) => g.id === groupId) ?? null
+  const group = pickGroups.find((g) => g.id === groupId) ?? myGroups?.find((g) => g.id === groupId) ?? null
 
   const header = (
     <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 }}>
@@ -149,7 +168,17 @@ export default function StudentMethodsTaskPage() {
 
   if (myGroups === null || topics === null || suggestionRows === null) return <div className="student-page">{header}<p className="muted">Lädt…</p></div>
 
-  if (myGroups.length === 0) {
+  if (pickGroups.length === 0 && canTeach) {
+    return (
+      <div className="student-page">
+        {header}
+        <div className="card empty"><Users size={28} /><p>Es gibt noch keine Gruppen.</p>
+          <p className="muted">Sobald sich Studierende unter <Link to={`/dashboard/${project.slug}/groups`}>Gruppen</Link> zusammenfinden, siehst du hier die Arbeit jeder Gruppe.</p></div>
+      </div>
+    )
+  }
+
+  if (myGroups.length === 0 && !canTeach) {
     return (
       <div className="student-page">
         {header}
@@ -169,13 +198,20 @@ export default function StudentMethodsTaskPage() {
       {header}
       <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0 0' }}>
         <Users size={14} />
-        {myGroups.length > 1 ? (
+        {pickGroups.length > 1 ? (
           <select aria-label="Gruppe wählen" value={groupId ?? ''} onChange={(e) => setGroupId(e.target.value)}>
-            {myGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            {pickGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
         ) : <strong>{group?.name}</strong>}
         {memberNames.length > 0 && <span className="muted" style={{ fontSize: 12 }}>{memberNames.join(', ')}</span>}
       </div>
+
+      {readOnly && (
+        <div className="notice" style={{ marginTop: 10, maxWidth: 720 }} data-testid="teacher-readonly">
+          Du siehst die Arbeit dieser Gruppe als Lehrende. Du kannst alles lesen und die Abgabedatei herunterladen, aber nichts verändern.
+          {' '}<Link to={`/dashboard/${project.slug}/arbeiten`}>Zur Übersicht aller Gruppen und Personen</Link>
+        </div>
+      )}
 
       <div className="row" style={{ gap: 8, margin: '12px 0 16px', flexWrap: 'wrap' }}>
         {TABS.map((t) => (
@@ -186,7 +222,7 @@ export default function StudentMethodsTaskPage() {
       </div>
 
       {entries === null ? <p className="muted">Lädt…</p> : (
-        <>
+        <ReadOnlyCtx.Provider value={readOnly}>
           {tab === 'bewerten' && (
             <BewertenTab
               slug={project.slug}
@@ -215,7 +251,7 @@ export default function StudentMethodsTaskPage() {
               save={save}
             />
           )}
-        </>
+        </ReadOnlyCtx.Provider>
       )}
     </div>
   )
@@ -304,6 +340,7 @@ function GoalCard({
   const remoteNote = (noteEntry?.payload.note as string | undefined) ?? ''
   if (remoteNote !== lastRemote.current && document.activeElement?.id !== `note-${topic.id}`) { lastRemote.current = remoteNote; if (remoteNote !== note) setNote(remoteNote) }
   const descr = descriptionBelowTitle(topic.title, topic.description)
+  const ro = useContext(ReadOnlyCtx)
 
   return (
     <div className="card" style={{ marginBottom: 14 }} data-testid="methods-goal-card">
@@ -328,16 +365,16 @@ function GoalCard({
         <div key={p.id} className="notice" style={{ marginTop: 8 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <strong>Ergänzt: {p.payload.method}</strong>
-            <button className="btn btn-mini" onClick={() => remove('method_proposal', p.entry_key)} title="Entfernen"><Trash2 size={12} /></button>
+            {!ro && <button className="btn btn-mini" onClick={() => remove('method_proposal', p.entry_key)} title="Entfernen"><Trash2 size={12} /></button>}
           </div>
           <p style={{ margin: '4px 0 0' }}>{p.payload.description}</p>
         </div>
       ))}
-      <ProposalForm lernzielId={topic.id} save={save} />
+      {!ro && <ProposalForm lernzielId={topic.id} save={save} />}
 
       <div className="field" style={{ marginTop: 12, marginBottom: 0 }}>
         <label htmlFor={`note-${topic.id}`}>Begründung oder Anmerkung (optional, ein bis zwei Sätze)</label>
-        <textarea id={`note-${topic.id}`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => { if (note !== remoteNote) void save('method_goal_note', topic.id, { lernziel_id: topic.id, note }) }} />
+        <textarea id={`note-${topic.id}`} rows={2} readOnly={ro} value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => { if (note !== remoteNote) void save('method_goal_note', topic.id, { lernziel_id: topic.id, note }) }} />
       </div>
     </div>
   )
@@ -346,6 +383,7 @@ function GoalCard({
 function MethodRow({ item, record, entry, lernzielId, save }: { item: MethodItem; record: MethodsBaseRecord | undefined; entry: GroupWorkEntry | null; lernzielId: string; save: SaveGroup }) {
   const [open, setOpen] = useState(false)
   const [fold, setFold] = useState<'example' | 'detail' | null>(null)
+  const ro = useContext(ReadOnlyCtx)
   const p = entry?.payload ?? {}
   const complete = METHOD_CRITERIA.every((c) => typeof p[c.key] === 'number')
   const { row } = item
@@ -374,7 +412,7 @@ function MethodRow({ item, record, entry, lernzielId, save }: { item: MethodItem
           </div>
         </div>
         <button className={`chip-btn${open ? ' active' : ''}`} onClick={() => setOpen(!open)}>
-          {complete ? <><CheckCircle2 size={12} /> bewertet</> : entry ? 'weiter bewerten' : 'bewerten'}
+          {complete ? <><CheckCircle2 size={12} /> bewertet</> : ro ? 'ansehen' : entry ? 'weiter bewerten' : 'bewerten'}
         </button>
       </div>
       <p style={{ margin: '3px 0 0', fontSize: 13.5 }}>{row.why_de}</p>
@@ -401,7 +439,7 @@ function MethodRow({ item, record, entry, lernzielId, save }: { item: MethodItem
               <div style={{ fontSize: 13 }}><strong>{c.label}</strong> <span className="muted">{c.hint}</span></div>
               <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }} role="radiogroup" aria-label={c.label}>
                 {METHOD_SCALE.map((s) => (
-                  <button key={s.value} role="radio" aria-checked={p[c.key] === s.value} className={`chip-btn${p[c.key] === s.value ? ' active' : ''}`} onClick={() => write({ [c.key]: s.value })} title={s.label}>
+                  <button key={s.value} role="radio" aria-checked={p[c.key] === s.value} className={`chip-btn${p[c.key] === s.value ? ' active' : ''}`} disabled={ro} onClick={() => write({ [c.key]: s.value })} title={s.label}>
                     {s.value} {s.label}
                   </button>
                 ))}
@@ -452,10 +490,11 @@ function ReflexionTab({ entryOf, save }: { entryOf: EntryOf; save: SaveGroup }) 
 
 function ReflectionField({ label, initial, onSave }: { label: string; initial: string; onSave: (v: string) => void }) {
   const [v, setV] = useState(initial)
+  const ro = useContext(ReadOnlyCtx)
   return (
     <div className="field">
       <label>{label}</label>
-      <textarea rows={3} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { if (v !== initial) onSave(v) }} />
+      <textarea rows={3} readOnly={ro} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { if (v !== initial) onSave(v) }} />
     </div>
   )
 }
@@ -479,6 +518,7 @@ function AbgabeTab({
   entryOf: EntryOf
   save: SaveGroup
 }) {
+  const ro = useContext(ReadOnlyCtx)
   const stored = ((entryOf('meta', 'participants')?.payload.names as string | undefined) ?? '').trim()
   const [names, setNames] = useState(stored || memberNames.join(', '))
   const [busy, setBusy] = useState(false)
@@ -506,7 +546,7 @@ function AbgabeTab({
     [project.slug, group, names, entries, goals, suggestionsByGoal, methodRecords],
   )
   const namesMissing = names.trim() === ''
-  const saveNames = () => { const n = names.trim(); if (n && n !== stored) void save('meta', 'participants', { names: n }) }
+  const saveNames = () => { const n = names.trim(); if (!ro && n && n !== stored) void save('meta', 'participants', { names: n }) }
 
   const download = async (format: 'docx' | 'pdf') => {
     setBusy(true); setError(null)
@@ -540,7 +580,7 @@ function AbgabeTab({
 
       <div className="field" style={{ maxWidth: 520, marginBottom: 14 }}>
         <label htmlFor="handin-names"><strong>Namen der Gruppenmitglieder für die Datei</strong></label>
-        <input id="handin-names" type="text" value={names} placeholder="Vorname Nachname, Vorname Nachname" onChange={(e) => setNames(e.target.value)} onBlur={saveNames} />
+        <input id="handin-names" type="text" readOnly={ro} value={names} placeholder="Vorname Nachname, Vorname Nachname" onChange={(e) => setNames(e.target.value)} onBlur={saveNames} />
       </div>
 
       <h4>Das steht in eurer Datei</h4>

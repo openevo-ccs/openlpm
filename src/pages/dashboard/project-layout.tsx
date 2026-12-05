@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, BarChart3, Landmark, BookOpen, CalendarRange, Clock, Compass, FileJson, FileText, GitBranch, GraduationCap, Layers, Library, Lightbulb, ListTree, Map as MapIcon, MessageSquare, MessageSquareText, Network, Newspaper, PanelLeftClose, PanelLeftOpen, Settings, ShieldAlert, Sparkles, Users, Hourglass } from 'lucide-react'
+import { ArrowLeft, BarChart3, ClipboardList, Landmark, BookOpen, CalendarRange, Clock, Compass, FileJson, FileText, GitBranch, GraduationCap, Layers, Library, Lightbulb, ListTree, Map as MapIcon, MessageSquare, MessageSquareText, Network, Newspaper, PanelLeftClose, PanelLeftOpen, Settings, ShieldAlert, Sparkles, Users, Hourglass } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { getProjectBySlug, getUserProjects, type ProjectMemberRole, type ProjectRow } from '@/lib/supabase/projects'
 import { listMyPendingRequests } from '@/lib/supabase/members'
@@ -439,6 +439,7 @@ export default function ProjectLayout() {
     { key: 'discussions', href: `/dashboard/${slug}/discussions`, icon: <MessageSquare size={14} />, label: 'Discussions' },
     { key: 'notebooks', href: `/dashboard/${slug}/notebooks`, icon: <Network size={14} />, label: 'Notebooks', end: false },
     ...(groupsSettings(project).enabled ? [{ key: 'groups', href: `/dashboard/${slug}/groups`, icon: <Users size={14} />, label: 'Groups', end: false }] : []),
+    ...(groupsSettings(project).enabled && canManage && (project as any).student_view_template ? [{ key: 'student-work', href: `/dashboard/${slug}/arbeiten`, icon: <ClipboardList size={14} />, label: isGermanOnly ? 'Arbeiten der Studierenden' : 'Student work', end: false }] : []),
     { key: 'analytics', href: `/dashboard/${slug}/analytics`, icon: <BarChart3 size={14} />, label: 'Analytics' },
     ...(hasRepo ? [{ key: 'curriculum-repository', href: `/dashboard/${slug}/curriculum-repository`, icon: <Library size={14} />, label: 'Curriculum Repository', end: false }] : []),
     { key: 'settings', href: `/dashboard/${slug}/settings`, icon: <Settings size={14} />, label: 'Settings', end: false },
@@ -530,7 +531,7 @@ export default function ProjectLayout() {
           </div>
           <h2 className="project-side-title" style={{ marginTop: 10, marginBottom: 2 }}>{project.name}</h2>
           {viewSwitcher}
-          <StudentNav slug={slug} groupsEnabled={groupsSettings(project).enabled} templateId={templateId} />
+          <StudentNav slug={slug} groupsEnabled={groupsSettings(project).enabled} templateId={templateId} canManage={canManage} />
         </aside>
         <div className="project-main">
           {showPreviewBanner && (
