@@ -20,7 +20,10 @@ import type { Database } from '@/lib/supabase/database.types'
 
 type SchemaElement = Database['public']['Tables']['lpm_schema_elements']['Row']
 import { goalMethodKey, listFavoriteGoalMethods, listFavoriteIds, listFavoriteMethodKeys, toggleFavorite, toggleFavoriteGoalMethod, toggleFavoriteMethod } from '@/lib/supabase/favorites'
-import { listMethodLernzielLinks, type MethodLernzielLink } from '@/lib/supabase/methodsbase'
+import { listMethodLernzielLinks, type MethodLernzielLink, type MethodsBaseRecord } from '@/lib/supabase/methodsbase'
+import { approachesOf, groupByLernziel, listGoalMethodSuggestions, listGoalMisconceptions, listMethodRecordsById, type GoalMethodSuggestion, type GoalMisconception } from '@/lib/supabase/goal-methods'
+import { APPROACH_ICON, GoalMethodSuggestions, GoalMisconceptions } from '@/components/goal-methods-section'
+import { tagLabel, tagTerms } from '@/lib/method-text'
 import { CurriculumSourceCard } from '@/components/curriculum-source-card'
 
 // The German, student-facing Lernziele explorer -- same real data as the
@@ -248,6 +251,11 @@ export default function StudentLernzielePage() {
   // vocabulary lookups above; only 'confirmed' links are ever shown to a
   // student, same rule the Methods tab itself follows.
   const [methodLernzielLinks, setMethodLernzielLinks] = useState<MethodLernzielLink[]>([])
+  // Dustin, 2026-12-05: the method suggestions and the possible misconceptions of each Lernziel come from the method space now
+  // (lernziel_method_suggestions, lernziel_misconceptions, migration 262). A Lernziel without rows there still shows the old content.
+  const [goalSuggestionRows, setGoalSuggestionRows] = useState<GoalMethodSuggestion[]>([])
+  const [goalMisconceptionRows, setGoalMisconceptionRows] = useState<GoalMisconception[]>([])
+  const [methodRecords, setMethodRecords] = useState<Map<string, MethodsBaseRecord>>(new Map())
 
   useEffect(() => {
     setTopics(null)
@@ -259,7 +267,15 @@ export default function StudentLernzielePage() {
     getConceptElementsById(supabase, project).then(setConceptElementsById)
     getLibraryForProject(supabase, project).then((lib) => setLibraryMethods(lib ? resolveOptionLists(lib.option_lists).methods : []))
     listMethodLernzielLinks(supabase, project.id).then(setMethodLernzielLinks)
+    listGoalMethodSuggestions(supabase, project.id).then((rows) => {
+      setGoalSuggestionRows(rows)
+      listMethodRecordsById(supabase, rows.map((r) => r.method_id)).then(setMethodRecords)
+    })
+    listGoalMisconceptions(supabase, project.id).then(setGoalMisconceptionRows)
   }, [supabase, project.id, defaultBranchId])
+
+  const suggestionsByLernziel = useMemo(() => groupByLernziel(goalSuggestionRows), [goalSuggestionRows])
+  const misconceptionsByLernziel = useMemo(() => groupByLernziel(goalMisconceptionRows), [goalMisconceptionRows])
 
   const confirmedMethodsByLernziel = useMemo(() => {
     const m = new Map<string, MethodLernzielLink[]>()
@@ -325,16 +341,10 @@ export default function StudentLernzielePage() {
     for (const content of contentById.values()) for (const e of bkEntries(content)) ids.add(e.basiskonzept_id)
     return Array.from(ids)
   }, [contentById])
-  const methodOptions = useMemo(() => {
-    if (libraryMethods.length > 0) return libraryMethods
-    const ids = new Set<string>()
-    for (const content of contentById.values()) {
-      for (const m of (content as any)?.didaktische_strategien?.top3_methoden ?? []) {
-        if (m?.methode) ids.add(m.methode)
-      }
-    }
-    return Array.from(ids).sort()
-  }, [libraryMethods, contentById])
+  // Susan Hanisch, feedback 32f33b28 (2026-12-05): the 15 learning approaches of the method space are the basis for tagging and
+  // filtering methods in EvoMentor. The filter lists them (German names) and keeps a Lernziel when one of its suggested methods carries
+  // the approach. The old filter list (the 15 methods of EvoMentor DE v1.2) is gone.
+  const methodOptions = useMemo(() => tagTerms('learningApproaches'), [])
   const bkLabels = useMemo(() => buildBkLabelMap(allBkIds, rootConcepts), [allBkIds, rootConcepts])
   // Real bug found live 2026-09-30, reported with a screenshot: the real
   // Thuringia data has more than one raw id spelling for the same
@@ -437,17 +447,13 @@ export default function StudentLernzielePage() {
         if (!passes) return false
       }
       if (methodFilter.size > 0) {
-        const methoden: string[] = ((contentById.get(t.id) as any)?.didaktische_strategien?.top3_methoden ?? []).map((m: any) => m?.methode)
-        // Real feedback ee644d5d (Susan): a method confirmed via the
-        // researcher Methods tab (not originally part of top3_methoden)
-        // still needs to match this filter, not just the static import.
-        const confirmedKeys = (confirmedMethodsByLernziel.get(t.id) ?? []).map((l) => l.method_key)
-        if (!methoden.some((m) => methodFilter.has(m)) && !confirmedKeys.some((m) => methodFilter.has(m))) return false
+        const approaches = (suggestionsByLernziel.get(t.id) ?? []).flatMap((s) => approachesOf(methodRecords.get(s.method_id)))
+        if (!approaches.some((a) => methodFilter.has(a))) return false
       }
       if (!q) return true
       return t.title.toLowerCase().includes(q) || (t.description ?? '').toLowerCase().includes(q)
     })
-  }, [topics, query, selectedRawGrades, themaFilter, unterthemaFilter, favoritesOnly, favorites, conceptLevels, anchorOnly, conceptMatch, methodFilter, contentById, rawIdToGroupKey, confirmedMethodsByLernziel])
+  }, [topics, query, selectedRawGrades, themaFilter, unterthemaFilter, favoritesOnly, favorites, conceptLevels, anchorOnly, conceptMatch, methodFilter, contentById, rawIdToGroupKey, suggestionsByLernziel, methodRecords])
 
   // A deep link (Davor/Danach, or a Netz-tab tap) can point at a Lernziel
   // the current filters would otherwise hide (different grade, excluded
@@ -726,13 +732,14 @@ export default function StudentLernzielePage() {
           </div>
           </div>
 
-          <p className="muted student-filter-label">DIDAKTISCHE METHODEN</p>
+          <p className="muted student-filter-label">LERNANSÄTZE</p>
+          <p className="muted" style={{ fontSize: 11.5, margin: '0 0 6px' }}>Zeigt Lernziele, zu denen es Methodenvorschläge mit diesem Ansatz gibt.</p>
           <div className="student-concept-filter">
             {methodOptions.map((m) => (
               <label key={m} className="row" style={{ gap: 6, fontSize: 12.5, cursor: 'pointer', marginBottom: 3 }}>
                 <input type="checkbox" checked={methodFilter.has(m)} onChange={() => toggleMethod(m)} />
-                <span aria-hidden="true">{METHOD_ICON[m] ?? DEFAULT_METHOD_ICON}</span>
-                <span>{m}</span>
+                <span aria-hidden="true">{APPROACH_ICON[m] ?? DEFAULT_METHOD_ICON}</span>
+                <span>{tagLabel('learningApproaches', m, 'de')}</span>
                 <button
                   type="button"
                   className="btn-linklike"
@@ -808,6 +815,9 @@ export default function StudentLernzielePage() {
                   favoriteGoalMethods={favoriteGoalMethods}
                   onToggleFavoriteGoalMethod={onToggleFavoriteGoalMethod}
                   confirmedMethods={confirmedMethodsByLernziel.get(t.id) ?? []}
+                  goalSuggestions={suggestionsByLernziel.get(t.id) ?? []}
+                  goalMisconceptions={misconceptionsByLernziel.get(t.id) ?? []}
+                  methodRecords={methodRecords}
                   isExpanded={expandedIds.has(t.id)}
                   isLinkedTo={t.id === objectId}
                   onToggleExpand={onToggleExpand}
@@ -838,6 +848,9 @@ function LernzielCard({
   favoriteGoalMethods,
   onToggleFavoriteGoalMethod,
   confirmedMethods,
+  goalSuggestions,
+  goalMisconceptions,
+  methodRecords,
   isExpanded,
   isLinkedTo,
   onToggleExpand,
@@ -858,6 +871,9 @@ function LernzielCard({
   favoriteGoalMethods: Set<string>
   onToggleFavoriteGoalMethod: (dataObjectId: string, methodKey: string) => void
   confirmedMethods: MethodLernzielLink[]
+  goalSuggestions: GoalMethodSuggestion[]
+  goalMisconceptions: GoalMisconception[]
+  methodRecords: Map<string, MethodsBaseRecord>
   isExpanded: boolean
   /** True for the one goal the student arrived at through a link (for example from the Netz). */
   isLinkedTo: boolean
@@ -969,7 +985,7 @@ function LernzielCard({
 
       {isExpanded && (
         <div onClick={(e) => e.stopPropagation()} style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-          <LernzielCardDetail objectId={topic.id} content={content} supabase={supabase} entries={entries} bkLabels={bkLabels} rootIdxById={rootIdxById} rawIdToGroupKey={rawIdToGroupKey} conceptElementsById={conceptElementsById} favoriteGoalMethods={favoriteGoalMethods} onToggleFavoriteGoalMethod={onToggleFavoriteGoalMethod} confirmedMethods={confirmedMethods} />
+          <LernzielCardDetail objectId={topic.id} content={content} supabase={supabase} entries={entries} bkLabels={bkLabels} rootIdxById={rootIdxById} rawIdToGroupKey={rawIdToGroupKey} conceptElementsById={conceptElementsById} favoriteGoalMethods={favoriteGoalMethods} onToggleFavoriteGoalMethod={onToggleFavoriteGoalMethod} confirmedMethods={confirmedMethods} goalSuggestions={goalSuggestions} goalMisconceptions={goalMisconceptions} methodRecords={methodRecords} />
         </div>
       )}
     </div>
@@ -988,6 +1004,9 @@ function LernzielCardDetail({
   favoriteGoalMethods,
   onToggleFavoriteGoalMethod,
   confirmedMethods,
+  goalSuggestions,
+  goalMisconceptions,
+  methodRecords,
 }: {
   objectId: string
   content: unknown
@@ -1000,6 +1019,9 @@ function LernzielCardDetail({
   favoriteGoalMethods: Set<string>
   onToggleFavoriteGoalMethod: (dataObjectId: string, methodKey: string) => void
   confirmedMethods: MethodLernzielLink[]
+  goalSuggestions: GoalMethodSuggestion[]
+  goalMisconceptions: GoalMisconception[]
+  methodRecords: Map<string, MethodsBaseRecord>
 }) {
   const [stations, setStations] = useState<ThreadStationWithThread[] | null>(null)
 
@@ -1032,6 +1054,9 @@ function LernzielCardDetail({
         favoriteGoalMethods={favoriteGoalMethods}
         onToggleFavoriteGoalMethod={onToggleFavoriteGoalMethod}
         confirmedMethods={confirmedMethods}
+        goalSuggestions={goalSuggestions}
+        goalMisconceptions={goalMisconceptions}
+        methodRecords={methodRecords}
         stations={stations}
         supabase={supabase}
       />
@@ -1058,6 +1083,9 @@ function DidaktischeStrategienSection({
   favoriteGoalMethods,
   onToggleFavoriteGoalMethod,
   confirmedMethods,
+  goalSuggestions,
+  goalMisconceptions,
+  methodRecords,
   stations,
   supabase,
 }: {
@@ -1066,13 +1094,18 @@ function DidaktischeStrategienSection({
   favoriteGoalMethods: Set<string>
   onToggleFavoriteGoalMethod: (dataObjectId: string, methodKey: string) => void
   confirmedMethods: MethodLernzielLink[]
+  goalSuggestions: GoalMethodSuggestion[]
+  goalMisconceptions: GoalMisconception[]
+  methodRecords: Map<string, MethodsBaseRecord>
   stations: ThreadStationWithThread[] | null
   supabase: ProjectOutletContext['supabase']
 }) {
   const [open, setOpen] = useState(false)
   const ds = (content as any)?.didaktische_strategien
   const hasStations = !!stations && stations.length > 0
-  if (!ds && confirmedMethods.length === 0 && !hasStations) return null
+  const hasNewSuggestions = goalSuggestions.length > 0
+  const hasNewMisconceptions = goalMisconceptions.length > 0
+  if (!ds && confirmedMethods.length === 0 && !hasStations && !hasNewSuggestions && !hasNewMisconceptions) return null
   // Real feedback 2026-10-01 (Susan), 2nd pass: "you should expand on each
   // method... each method should be highlighted on a different line,
   // possibly with an icon" -- this was previously dropping the real
@@ -1094,7 +1127,8 @@ function DidaktischeStrategienSection({
   const extraMethoden = confirmedMethods
     .filter((l) => !staticNames.has(l.method_key))
     .map((l) => ({ methode: l.method_key, beschreibung: l.rationale }))
-  const methoden = [...staticMethoden, ...extraMethoden].slice(0, 6)
+  // A Lernziel with method suggestions from the method space shows those instead of the three EvoMentor DE v1.2 methods.
+  const methoden = hasNewSuggestions ? [] : [...staticMethoden, ...extraMethoden].slice(0, 6)
   return (
     // Real feedback 70d0770a (Susan): this section and BkRelevanceSection
     // above it needed clearer visual separation -- a line like the one
@@ -1108,6 +1142,16 @@ function DidaktischeStrategienSection({
         <div style={{ marginTop: 10 }}>
           {ds?.evolutionsdidaktischer_impuls && (
             <p style={{ margin: '0 0 8px' }}><strong>Leitfrage:</strong> {ds.evolutionsdidaktischer_impuls}</p>
+          )}
+          {hasNewSuggestions && (
+            <GoalMethodSuggestions
+              objectId={objectId}
+              suggestions={goalSuggestions}
+              methodRecords={methodRecords}
+              favoriteGoalMethods={favoriteGoalMethods}
+              onToggleFavoriteGoalMethod={onToggleFavoriteGoalMethod}
+              goalMethodKey={goalMethodKey}
+            />
           )}
           {methoden.length > 0 && (
             <div style={{ margin: '0 0 8px' }}>
@@ -1138,9 +1182,11 @@ function DidaktischeStrategienSection({
               </ul>
             </div>
           )}
-          {ds?.moegliche_fehlvorstellungen && (
-            <p style={{ margin: 0 }}><strong>Mögliche Fehlvorstellungen:</strong> {ds.moegliche_fehlvorstellungen}</p>
-          )}
+          {hasNewMisconceptions
+            ? <GoalMisconceptions misconceptions={goalMisconceptions} />
+            : ds?.moegliche_fehlvorstellungen && (
+              <p style={{ margin: 0 }}><strong>Mögliche Fehlvorstellungen:</strong> {ds.moegliche_fehlvorstellungen}</p>
+            )}
           {/* Real feedback 75fd5be9 (Susan): this used to render always-
               visible, below Didaktische Strategien regardless of whether
               that section was collapsed -- now it's a subsection here, so
