@@ -4,6 +4,10 @@ import { fieldReviewed, matchesSavedText, languageName, languagesOf, otherLangua
 
 // Small two-letter language tag shown next to a piece of text, so a reader can tell which language that text is in.
 export function LangChip({ lang, uiLang }: { lang: string; uiLang: string }) {
+  return <BaseLangChip lang={lang} uiLang={uiLang} />
+}
+
+function BaseLangChip({ lang, uiLang }: { lang: string; uiLang: string }) {
   if (!lang) return null
   return (
     <span className="chip" style={{ fontSize: 10, marginLeft: 6, verticalAlign: 'middle' }} title={languageName(lang, uiLang)}>
@@ -23,11 +27,11 @@ function strings(uiLang: string) {
         aiPrompt: 'KI-Prompt (Vorlage)',
         copy: 'Kopieren',
         copied: 'Kopiert',
-        draft: 'Entwurf von Claude, noch nicht fachlich geprüft',
-        draftTitle: 'Dieser Text wurde von Claude entworfen. Noch hat ihn niemand mit biologiedidaktischer Fachkenntnis gelesen.',
+        draft: 'Mit KI-Unterstützung entworfen, offen für Prüfung',
+        draftTitle: 'Dieser Text wurde mit KI-Unterstützung entworfen und steht für eine fachliche Prüfung offen.',
         missing: (name: string) => `Diese Angabe gibt es bisher nur auf ${name}.`,
         source: (id: string, status: string) => `Quelle: MethodsBase-Eintrag ${id}. Prüfstatus: ${status}.`,
-        draftNote: ' Noch von niemandem mit biologiedidaktischer Fachkenntnis geprüft. Bitte als Entwurf lesen.',
+        draftNote: ' Mit KI-Unterstützung entworfen, offen für Prüfung.',
         unknown: 'unbekannt',
       }
     : {
@@ -39,11 +43,11 @@ function strings(uiLang: string) {
         aiPrompt: 'AI prompt (template)',
         copy: 'Copy',
         copied: 'Copied',
-        draft: 'Claude draft, not yet reviewed by an expert',
-        draftTitle: 'Claude drafted this text. No one with Biologiedidaktik expertise has read it yet.',
+        draft: 'Drafted with AI assistance, open for review',
+        draftTitle: 'This text was drafted with AI assistance and is open for review.',
         missing: (name: string) => `This text exists only in ${name} so far.`,
         source: (id: string, status: string) => `Source: MethodsBase record ${id}. Review status: ${status}.`,
-        draftNote: ' No one with Biologiedidaktik expertise has reviewed it yet. Treat it as a draft.',
+        draftNote: ' Drafted with AI assistance, open for review.',
         unknown: 'unknown',
       }
 }
@@ -105,9 +109,11 @@ function TagChips({ field, terms, uiLang }: { field: TagField; terms: unknown; u
  * the "when to use" text, each with a tag for the language it is written in. When the reader's language is missing from a
  * text, the card says so.
  */
-export function MethodDetailCard({ record, uiLang, textLang }: { record: MethodsBaseRecord; uiLang: string; textLang?: string }) {
+export function MethodDetailCard({ record, uiLang, textLang, quietLanguageTags }: { record: MethodsBaseRecord; uiLang: string; textLang?: string; quietLanguageTags?: boolean }) {
   const t = strings(uiLang)
   const lang = textLang ?? uiLang
+  // A reader who has the whole page in one language does not need a tag on every text in that language (the EvoMentor Thüringen view is all German).
+  const LangChip = (p: { lang: string; uiLang: string }) => (quietLanguageTags && p.lang === lang ? null : <BaseLangChip {...p} />)
   const data = record.data ?? {}
   const name = pickLocalized(data.label, lang) ?? { text: record.id, lang: '' }
   const otherNames = otherLanguages(data.label, name.lang)
@@ -213,8 +219,9 @@ export function MethodDetailCard({ record, uiLang, textLang }: { record: Methods
         <p className="muted" style={{ fontSize: 12 }}>{t.missing(textLanguages.map((l) => languageName(l, uiLang)).join(' / '))}</p>
       )}
       <p className="muted" style={{ fontSize: 11 }}>
-        {t.source(record.id, record.review_status ?? t.unknown)}
-        {record.review_status === 'author-draft' && t.draftNote}
+        {/* The all-German pilot view leaves out the record id and the internal review status; the draft wording stays. */}
+        {!quietLanguageTags && t.source(record.id, record.review_status ?? t.unknown)}
+        {record.review_status === 'author-draft' && (quietLanguageTags ? t.draftNote.trim() : t.draftNote)}
       </p>
     </div>
   )

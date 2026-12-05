@@ -200,6 +200,8 @@ export const TAG_READINGS: Record<TagField, Record<string, string>> = {
     außerschulisch: 'Out-of-school',
     'kritisch/reflexiv': 'Critical/reflective',
     'story-basiert': 'Story-based',
+    // Added 2026-12-05 by Susan Hanisch in the Explorer (15th approach), feedback 32f33b28. No general method yet.
+    'darbietend/Frontalunterricht': 'teacher-centered',
   },
   // Disciplines (Susan Hanisch, feedback 3bef962e, 2026-11-18). Unlike the two lists above the stored term is the English name.
   disciplineTags: {
