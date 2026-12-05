@@ -11,7 +11,7 @@ import { pickLocalized, tagLabel } from '@/lib/method-text'
 // method itself (name, learning approaches, full description) is read from the MethodsBase snapshot by id, so an edit in the Base Repo
 // Explorer shows here without anyone touching the Lernziel.
 
-/** The one wording for AI-drafted content that no person has reviewed yet (Dustin, 2026-11-27). Keep it in this one place. */
+/** The one wording for AI-drafted content that is open for review (Dustin, 2026-11-27). The EvoMentor Thüringen view does not show it (Dustin, 2026-12-05); other views may. */
 export const AI_DRAFT_LABEL_DE = 'Mit KI-Unterstützung entworfen, offen für Prüfung'
 
 /** Icons for the 15 learning approaches (the stored terms of methodsbase/vocabularies/method-tags.yaml). */
@@ -114,11 +114,9 @@ export function GoalMethodSuggestions({
   const list = suggestions.filter((s) => s.kind === 'suggestion').sort((a, b) => a.position - b.position)
   const link = suggestions.find((s) => s.kind === 'concept_link')
   if (list.length === 0 && !link) return null
-  const anyDraft = suggestions.some((s) => s.review_status === 'draft')
   return (
     <div style={{ margin: '0 0 12px' }} data-testid="goal-method-suggestions">
       <strong>Methodenvorschläge:</strong>
-      {anyDraft && <span className="muted" style={{ fontSize: 11.5, marginLeft: 8 }}>{AI_DRAFT_LABEL_DE}</span>}
       <ul style={{ margin: '6px 0 0', paddingLeft: 0 }}>
         {list.map((s) => {
           const rec = methodRecords.get(s.method_id)
@@ -172,11 +170,9 @@ function basisText(kind: MisconceptionBasis, ref: string | null): string {
 export function GoalMisconceptions({ misconceptions }: { misconceptions: GoalMisconception[] }) {
   const list = [...misconceptions].sort((a, b) => a.position - b.position)
   if (list.length === 0) return null
-  const anyDraft = list.some((m) => m.review_status === 'draft')
   return (
     <div style={{ margin: 0 }} data-testid="goal-misconceptions">
       <strong>Mögliche Fehlvorstellungen:</strong>
-      {anyDraft && <span className="muted" style={{ fontSize: 11.5, marginLeft: 8 }}>{AI_DRAFT_LABEL_DE}</span>}
       <ul style={{ margin: '6px 0 0', paddingLeft: 0 }}>
         {list.map((m) => (
           <li key={m.id} style={{ marginBottom: 10, listStyle: 'none' }} data-testid="goal-misconception">

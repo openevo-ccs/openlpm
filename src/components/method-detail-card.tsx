@@ -153,7 +153,7 @@ export function MethodDetailCard({ record, uiLang, textLang, quietLanguageTags }
         <p>
           {description.text}
           <LangChip lang={description.lang} uiLang={uiLang} />
-          <DraftChip data={data} lang={description.lang} field="description" label={t.draft} title={t.draftTitle} />
+          {!quietLanguageTags && <DraftChip data={data} lang={description.lang} field="description" label={t.draft} title={t.draftTitle} />}
         </p>
       )}
       {whenToUse && (
@@ -219,9 +219,9 @@ export function MethodDetailCard({ record, uiLang, textLang, quietLanguageTags }
         <p className="muted" style={{ fontSize: 12 }}>{t.missing(textLanguages.map((l) => languageName(l, uiLang)).join(' / '))}</p>
       )}
       <p className="muted" style={{ fontSize: 11 }}>
-        {/* The all-German pilot view leaves out the record id and the internal review status; the draft wording stays. */}
+        {/* The all-German pilot view leaves out the record id, the internal review status and the draft wording (Dustin, 2026-12-05). */}
         {!quietLanguageTags && t.source(record.id, record.review_status ?? t.unknown)}
-        {record.review_status === 'author-draft' && (quietLanguageTags ? t.draftNote.trim() : t.draftNote)}
+        {!quietLanguageTags && record.review_status === 'author-draft' && t.draftNote}
       </p>
     </div>
   )
