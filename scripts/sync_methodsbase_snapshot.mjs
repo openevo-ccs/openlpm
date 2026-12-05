@@ -171,6 +171,19 @@ async function main() {
   await upsert('methodsbase_snapshot', rows, serviceKey)
   console.log(`\nUpserted ${rows.length} rows into methodsbase_snapshot.`)
 
+  // A method removed or merged in the MethodsBase must leave the stored copy too, or the Explorer and every page that names methods by id
+  // keep showing it (found 2026-12-05: five methods deleted in methodsbase PR 57 stayed in the snapshot).
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/methodsbase_snapshot?select=id`, { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } })
+  const stored = res.ok ? (await res.json()).map((r) => r.id) : []
+  const stale = stored.filter((id) => !presentIds.has(id))
+  if (stale.length) {
+    const del = await fetch(`${SUPABASE_URL}/rest/v1/methodsbase_snapshot?id=in.(${stale.map((i) => encodeURIComponent(i)).join(',')})`, {
+      method: 'DELETE', headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, Prefer: 'return=minimal' },
+    })
+    if (!del.ok) throw new Error(`Removing stale snapshot rows failed: ${del.status} ${await del.text()}`)
+    console.log(`Removed ${stale.length} rows that are no longer in the MethodsBase: ${stale.join(', ')}`)
+  }
+
   if (seedVocabularyLinks) {
     const mappingRows = Object.entries(VOCABULARY_MAPPING).map(([method_key, methodsbase_id]) => ({ method_key, methodsbase_id }))
     await upsert('method_vocabulary_links', mappingRows, serviceKey)
