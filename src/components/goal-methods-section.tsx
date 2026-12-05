@@ -31,7 +31,7 @@ export function methodNameDe(methodId: string, record: MethodsBaseRecord | undef
   return methodId.replace(/^OE-METHOD-/, '').replace(/-/g, ' ')
 }
 
-function ApproachChips({ record }: { record: MethodsBaseRecord | undefined }) {
+export function ApproachChips({ record }: { record: MethodsBaseRecord | undefined }) {
   const terms = approachesOf(record)
   if (terms.length === 0) return null
   return (

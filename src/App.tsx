@@ -169,7 +169,7 @@ export default function App() {
             <Route path="planen" element={<StudentPromptPage />} />
             {/* Feedback 1ff0cffa (Susan, 2026-11-07): the address names the task, so more tasks can be added next to it. The old address keeps working. */}
             <Route path="aufgabe1" element={<StudentWorkPage />} />
-            {/* Feedback 1acd80a7 (Susan, 2026-11-12): Aufgabe 2 exists but stays hidden from students for now (see student-nav.tsx). */}
+            {/* Aufgabe 2 "Unterrichtsmethoden": group task, visible to students since 2026-12-05 (Susan Hanisch). */}
             <Route path="aufgabe2" element={<StudentMethodsTaskPage />} />
             <Route path="meine-arbeit" element={<Navigate to="../aufgabe1" replace />} />
             <Route path="coverage" element={<ComparisonOnly><ComparisonCoveragePage /></ComparisonOnly>} />

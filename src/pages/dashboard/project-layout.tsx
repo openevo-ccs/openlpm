@@ -97,7 +97,7 @@ const JENA_STUDENT_PATHS = [
   /^basiskonzepte(\/[^/]+)?$/,
   /^planen$/,
   /^groups(\/[0-9a-f-]{36})?$/,
-  /^(aufgabe1|meine-arbeit)$/,
+  /^(aufgabe1|aufgabe2|meine-arbeit)$/,
   /^[0-9a-f-]{36}$/,
 ]
 
