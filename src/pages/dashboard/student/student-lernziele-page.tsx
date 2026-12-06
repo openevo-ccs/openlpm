@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
-import { Anchor, ChevronDown, ChevronUp, Compass, Search, Star } from 'lucide-react'
+import { AlertTriangle, Anchor, ChevronDown, ChevronUp, Compass, HelpCircle, ListChecks, Search, Star } from 'lucide-react'
 import type { ProjectOutletContext } from '../project-layout'
 import {
   compareTopicsByCurriculumOrder,
@@ -22,7 +22,7 @@ type SchemaElement = Database['public']['Tables']['lpm_schema_elements']['Row']
 import { goalMethodKey, listFavoriteGoalMethods, listFavoriteIds, listFavoriteMethodKeys, toggleFavorite, toggleFavoriteGoalMethod, toggleFavoriteMethod } from '@/lib/supabase/favorites'
 import { listMethodLernzielLinks, type MethodLernzielLink, type MethodsBaseRecord } from '@/lib/supabase/methodsbase'
 import { approachesOf, groupByLernziel, listGoalMethodSuggestions, listGoalMisconceptions, listMethodRecordsById, type GoalMethodSuggestion, type GoalMisconception } from '@/lib/supabase/goal-methods'
-import { APPROACH_ICON, GoalMethodSuggestions, GoalMisconceptions } from '@/components/goal-methods-section'
+import { APPROACH_ICON, GoalMethodSuggestions, GoalMisconceptions, StrategyHeading, strategyBlockStyle } from '@/components/goal-methods-section'
 import { tagLabel, tagTerms } from '@/lib/method-text'
 import { CurriculumSourceCard } from '@/components/curriculum-source-card'
 
@@ -1141,7 +1141,10 @@ function DidaktischeStrategienSection({
       {open && (
         <div style={{ marginTop: 10 }}>
           {ds?.evolutionsdidaktischer_impuls && (
-            <p style={{ margin: '0 0 8px' }}><strong>Leitfrage:</strong> {ds.evolutionsdidaktischer_impuls}</p>
+            <div>
+              <StrategyHeading icon={<HelpCircle size={16} />}>Leitfrage</StrategyHeading>
+              <p style={{ margin: 0, padding: '8px 12px', background: 'rgb(var(--primary-rgb) / 0.07)', borderRadius: 6 }}>{String(ds.evolutionsdidaktischer_impuls).replace(/^\s*Leitfrage:\s*/i, '')}</p>
+            </div>
           )}
           {hasNewSuggestions && (
             <GoalMethodSuggestions
@@ -1154,9 +1157,9 @@ function DidaktischeStrategienSection({
             />
           )}
           {methoden.length > 0 && (
-            <div style={{ margin: '0 0 8px' }}>
-              <strong>Methoden:</strong>
-              <ul style={{ margin: '4px 0 0', paddingLeft: 0, listStyle: 'none' }}>
+            <div style={strategyBlockStyle}>
+              <StrategyHeading icon={<ListChecks size={16} />}>Methodenvorschläge</StrategyHeading>
+              <ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>
                 {methoden.map((m, i: number) => (
                   <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, marginBottom: 5 }}>
                     <span aria-hidden="true">{METHOD_ICON[m.methode] ?? '•'}</span>
@@ -1185,7 +1188,10 @@ function DidaktischeStrategienSection({
           {hasNewMisconceptions
             ? <GoalMisconceptions misconceptions={goalMisconceptions} />
             : ds?.moegliche_fehlvorstellungen && (
-              <p style={{ margin: 0 }}><strong>Mögliche Fehlvorstellungen:</strong> {ds.moegliche_fehlvorstellungen}</p>
+              <div style={strategyBlockStyle}>
+                <StrategyHeading icon={<AlertTriangle size={16} />}>Mögliche Fehlvorstellungen</StrategyHeading>
+                <p style={{ margin: 0 }}>{ds.moegliche_fehlvorstellungen}</p>
+              </div>
             )}
           {/* Real feedback 75fd5be9 (Susan): this used to render always-
               visible, below Didaktische Strategien regardless of whether

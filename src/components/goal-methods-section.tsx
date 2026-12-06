@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, Star } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { AlertTriangle, ChevronDown, ChevronUp, ListChecks, Star } from 'lucide-react'
 import { MethodDetailCard } from '@/components/method-detail-card'
 import type { GoalMethodSuggestion, GoalMisconception, MisconceptionBasis } from '@/lib/supabase/goal-methods'
 import { approachesOf } from '@/lib/supabase/goal-methods'
@@ -22,6 +23,19 @@ export const APPROACH_ICON: Record<string, string> = {
 }
 
 const FIT_LABEL: Record<string, string> = { strong: 'Passt gut', possible: 'Auch möglich' }
+
+/**
+ * The three parts of the "Didaktische Strategien" box (Leitfrage, Methodenvorschläge, Fehlvorstellungen) each get a clear heading
+ * and a line above them, so the box no longer reads as one long list (Susan, 2026-12-06).
+ */
+export const strategyBlockStyle = { marginTop: 18, paddingTop: 14, borderTop: '2px solid rgb(var(--primary-rgb) / 0.28)' } as const
+export function StrategyHeading({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <h4 style={{ margin: '0 0 10px', fontSize: 15.5, fontWeight: 700, color: 'var(--brand-teal)', display: 'flex', alignItems: 'center', gap: 7 }}>
+      {icon}{children}
+    </h4>
+  )
+}
 
 /** The method's German name from its MethodsBase record, or a readable fallback made from the id. */
 export function methodNameDe(methodId: string, record: MethodsBaseRecord | undefined): string {
@@ -115,9 +129,9 @@ export function GoalMethodSuggestions({
   const link = suggestions.find((s) => s.kind === 'concept_link')
   if (list.length === 0 && !link) return null
   return (
-    <div style={{ margin: '0 0 12px' }} data-testid="goal-method-suggestions">
-      <strong>Methodenvorschläge:</strong>
-      <ul style={{ margin: '6px 0 0', paddingLeft: 0 }}>
+    <div style={strategyBlockStyle} data-testid="goal-method-suggestions">
+      <StrategyHeading icon={<ListChecks size={16} />}>Methodenvorschläge</StrategyHeading>
+      <ul style={{ margin: 0, paddingLeft: 0 }}>
         {list.map((s) => {
           const rec = methodRecords.get(s.method_id)
           return (
@@ -158,9 +172,9 @@ export function paperIdToCitation(id: string): string {
 
 function basisText(kind: MisconceptionBasis, ref: string | null): string {
   switch (kind) {
-    case 'evomentor_note': return 'Grundlage: älterer EvoMentor-Hinweis zu diesem Lernziel'
-    case 'basiskonzept_list': return 'Grundlage: Fehlvorstellungslisten der Basiskonzepte in EvoMentor'
-    case 'theorybase': return 'Grundlage: dokumentierte Schülervorstellung (TheoryBase)'
+    case 'evomentor_note': return 'Grundlage: Hinweis zu diesem Lernziel'
+    case 'basiskonzept_list': return 'Grundlage: gesammelte Fehlvorstellungen zum Basiskonzept'
+    case 'theorybase': return 'Grundlage: dokumentierte Schülervorstellung'
     case 'literature': return ref ? `Grundlage: Fachliteratur, ${paperIdToCitation(ref)}` : 'Grundlage: Fachliteratur'
     default: return 'Fachliche Einschätzung, noch ohne Quellenbeleg'
   }
@@ -171,11 +185,11 @@ export function GoalMisconceptions({ misconceptions }: { misconceptions: GoalMis
   const list = [...misconceptions].sort((a, b) => a.position - b.position)
   if (list.length === 0) return null
   return (
-    <div style={{ margin: 0 }} data-testid="goal-misconceptions">
-      <strong>Mögliche Fehlvorstellungen:</strong>
-      <ul style={{ margin: '6px 0 0', paddingLeft: 0 }}>
+    <div style={strategyBlockStyle} data-testid="goal-misconceptions">
+      <StrategyHeading icon={<AlertTriangle size={16} />}>Mögliche Fehlvorstellungen</StrategyHeading>
+      <ul style={{ margin: 0, paddingLeft: 0 }}>
         {list.map((m) => (
-          <li key={m.id} style={{ marginBottom: 10, listStyle: 'none' }} data-testid="goal-misconception">
+          <li key={m.id} style={{ marginBottom: 10, listStyle: 'none', padding: '8px 12px', borderLeft: '3px solid rgb(var(--primary-rgb) / 0.35)', background: 'rgb(var(--primary-rgb) / 0.05)', borderRadius: 4 }} data-testid="goal-misconception">
             <p style={{ margin: 0, fontSize: 13.5 }}><span className="muted">Lernende denken vielleicht: </span>„{m.wrong_de.replace(/^[„"]|[“"]$/g, '')}“</p>
             <p style={{ margin: '2px 0 0', fontSize: 13.5 }}><span className="muted">Richtig ist: </span>{m.right_de}</p>
             {m.why_de && <p className="muted" style={{ margin: '2px 0 0', fontSize: 12.5 }}>{m.why_de}</p>}
