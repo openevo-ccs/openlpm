@@ -344,7 +344,8 @@ function GoalCard({
 
   return (
     <div className="card" style={{ marginBottom: 14 }} data-testid="methods-goal-card">
-      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+      {/* The learning goal sits on a tinted band so each goal reads as its own block (Susan, 2026-12-06). */}
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, margin: '-14px -16px 10px', padding: '12px 16px', background: 'rgb(var(--primary-rgb) / 0.10)', borderBottom: '1px solid rgb(var(--primary-rgb) / 0.25)', borderRadius: 'var(--radius) var(--radius) 0 0' }}>
         <div>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
             <span className="chip">{`Kl. ${topic.grade_band ?? '?'}`}</span>
@@ -352,7 +353,7 @@ function GoalCard({
           </div>
           <h3 style={{ margin: '2px 0 4px' }}>{topic.title}</h3>
         </div>
-        <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{rated} von {items.length} bewertet</span>
+        <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{rated} von {items.length} beurteilt</span>
       </div>
       {descr && <p className="muted" style={{ marginTop: 0, whiteSpace: 'pre-line' }}>{descr}</p>}
 
@@ -412,7 +413,7 @@ function MethodRow({ item, record, entry, lernzielId, save }: { item: MethodItem
           </div>
         </div>
         <button className={`chip-btn${open ? ' active' : ''}`} onClick={() => setOpen(!open)}>
-          {complete ? <><CheckCircle2 size={12} /> bewertet</> : ro ? 'ansehen' : entry ? 'weiter bewerten' : 'bewerten'}
+          {complete ? <><CheckCircle2 size={12} /> beurteilt</> : entry && !ro ? 'weiter beurteilen' : 'beurteilen'}
         </button>
       </div>
       <p style={{ margin: '3px 0 0', fontSize: 13.5 }}>{row.why_de}</p>
