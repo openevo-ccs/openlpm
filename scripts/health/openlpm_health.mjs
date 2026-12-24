@@ -22,7 +22,8 @@ const wanted = (area) => !only || only.includes(area)
 const LIVE_URL = 'https://openevo-ccs.github.io/openlpm/'
 const EDITOR_PORTS = { dustin: 18890, susan: 18891 }
 // Repositories beside this one that read the same data, when they are checked out.
-const NEIGHBOURS = ['openlpm', 'openevo.net', 'me-mo', 'EvoMentor', 'EvoMentor_DE', 'deutsche_lp', 'netlogo', 'curriculum-agents', 'lab_manager']
+// EvoMentor_DE is left out: it is archived on GitHub and nothing runs from it.
+const NEIGHBOURS = ['openlpm', 'openevo.net', 'me-mo', 'EvoMentor', 'deutsche_lp', 'netlogo', 'curriculum-agents', 'lab_manager']
 
 const core = await loadFwuCore()
 const contract = core.FWU_CONTRACT
