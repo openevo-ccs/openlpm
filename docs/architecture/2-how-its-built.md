@@ -8,7 +8,7 @@
 
 ## The tech stack, in one line
 
-A static **React + TypeScript** single-page app (built with Vite), talking directly to **Supabase** (hosted Postgres + Auth + one small Edge Function), deployed as static files to **GitHub Pages**. No application server to run or deploy.
+A static **React + TypeScript** single-page app (built with Vite), talking directly to **Supabase** (hosted Postgres + Auth), deployed as static files to **GitHub Pages**. No application server to run or deploy.
 
 ## System components
 
@@ -18,7 +18,6 @@ flowchart TB
     GH["GitHub Pages<br/>static hosting for the build output"]
     PG[("Supabase Postgres<br/>+ Row-Level Security")]
     AUTH["Supabase Auth"]
-    EDGE["Edge Function: sparql-proxy<br/>a thin CORS relay, nothing else"]
     FWU["FWU-DE Lehrplan-Ontologie<br/>public SPARQL endpoint (German curriculum standards)"]
     CROSSREF["CrossRef API"]
     OPENALEX["OpenAlex API"]
@@ -30,11 +29,10 @@ flowchart TB
     SPA -->|DOI / metadata lookups| CROSSREF
     SPA -->|literature search| OPENALEX
     SPA -->|literature search| S2
-    SPA -->|one relayed query type| EDGE
-    EDGE -->|adds CORS headers only| FWU
+    SPA -->|read-only curriculum queries| FWU
 ```
 
-The edge function is deliberately minimal: it exists only because the public FWU-DE endpoint doesn't send a browser-friendly CORS header. All the real query-building logic lives in the frontend (`src/lib/importers/fwuLehrplan.ts`), not in the function — so that logic can change without redeploying anything backend-side.
+The app queries FWU's official server (`https://mem.bmi.fwu.de/sparql`) directly from the browser. Endpoint, covered states, retired address forms and licence are stated once, in `src/lib/importers/fwu-contract.json`; `npm run health` checks them against the server, the code and the stored data (see `scripts/health/README.md`).
 
 ## The screen map
 

@@ -29,6 +29,8 @@
     "test:tos-edits": "node scripts/test_tos_edits.mjs",
     "read-feedback": "node scripts/read-feedback.mjs",
     "docs:check": "node scripts/check_docs_freshness.mjs",
+    "test:fwu": "node scripts/test_fwu_import.mjs",
+    "health": "node scripts/health/openlpm_health.mjs",
     "self-model:check": "python ../lab_manager/scripts/self_model_check.py self-model/manifest.json --root . --render docs/architecture/self-model.generated.md"
   },
   "dependencies": {

@@ -1,0 +1,25 @@
+{
+  "about": "The one statement of how OpenEvo reads FWU/MEM curriculum data. The app's importer reads it, and scripts/health checks this repository and its neighbours against it. Change it here first.",
+  "checkedOn": "2026-12-24",
+  "endpoint": "https://mem.bmi.fwu.de/sparql",
+  "notTheOfficialEndpoint": ["sparql.mem.edufeed.org"],
+  "resourceBase": "https://w3id.org/lehrplan/resource/",
+  "retiredAddresses": [
+    { "from": "https://lp-sachsen.org/resource/", "to": "https://w3id.org/lehrplan/resource/sn/" },
+    { "from": "https://lp-rlp.org/resource/", "to": "https://w3id.org/lehrplan/resource/rp/" },
+    { "from": "https://lp-bavaria.org/", "to": "https://w3id.org/lehrplan/resource/by/" }
+  ],
+  "licence": {
+    "content_license": "CC BY-SA 4.0",
+    "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "rights_holder": "The state ministry that issued the curriculum; data prepared by FWU, project MEM (mem.schule)",
+    "license_or_rights_note": "FWU publishes this curriculum data under CC BY-SA 4.0: credit FWU and share adaptations on the same terms. No person at OpenEvo has assessed the rights in the state's own text.",
+    "rights_status": "not-assessed"
+  },
+  "states": [
+    { "code": "BY", "label": "Bayern", "jurisdiction": "DE-BY", "iri": "https://w3id.org/lehrplan/ontology/LP_3000051" },
+    { "code": "BE", "label": "Berlin", "jurisdiction": "DE-BE", "iri": "https://w3id.org/lehrplan/ontology/LP_3000048" },
+    { "code": "RP", "label": "Rheinland-Pfalz", "jurisdiction": "DE-RP", "iri": "https://w3id.org/lehrplan/ontology/LP_3000046" },
+    { "code": "SN", "label": "Sachsen", "jurisdiction": "DE-SN", "iri": "https://w3id.org/lehrplan/ontology/LP_3000047" }
+  ]
+}

@@ -1,0 +1,25 @@
+name: OpenLPM health
+
+# Weekly: FWU's server, this repository's code and the live app. Needs no
+# secrets. The stored-data and editor checks run where the keys are, with
+# `npm run health -- --editor` (see scripts/health/README.md).
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run test:fwu
+      - run: npm run health -- --only source,code,live
