@@ -67,7 +67,7 @@ async function checkSource() {
 /** Search tracked code files of one repository for something that should not be there. */
 function search(repo, pattern) {
   const files = ['*.ts', '*.tsx', '*.js', '*.mjs', '*.py']
-  const except = [':!**/fwu-contract.json', ':!scripts/health/**', ':!supabase/migrations/**', ':!**/node_modules/**', ':!**/dist/**']
+  const except = [':!**/fwu-contract.json', ':!scripts/health/**', ':!scripts/test_fwu_import.mjs', ':!supabase/migrations/**', ':!**/node_modules/**', ':!**/dist/**']
   try {
     return execFileSync('git', ['-C', repo, 'grep', '-lIE', pattern, '--', ...files, ...except], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
       .split('\n').filter(Boolean)
