@@ -16,6 +16,8 @@ export interface CanonicalCurriculumItem {
   gradeBand?: string
   fullStatement: string
   concepts: never[]
+  /** The source's own statement about reuse, under the same names as the structure nodes use (migration 224). */
+  rights?: { content_license: string; rights_holder: string; license_or_rights_note: string; rights_status: string }
   provenance: {
     ingestedFrom: SourceFormat
     ingestedAt: string

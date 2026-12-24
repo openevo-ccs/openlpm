@@ -14,11 +14,13 @@ import {
   type StandardSetDetail,
 } from '@/lib/importers/commonStandardsProject'
 import {
-  FWU_LAENDER,
+  FWU_LICENCE,
+  FWU_STATES,
+  discoverContent,
   discoverDocuments,
-  discoverFineGrainedContent,
-  type FwuDocument,
+  gradeBandFrom,
   type FwuCandidate,
+  type FwuDocument,
 } from '@/lib/importers/fwuLehrplan'
 import {
   fetchCfPackage,
@@ -356,7 +358,7 @@ export function DirectCaseImportPanel() {
 
 export function FwuImportPanel() {
   const { project, supabase, defaultBranchId } = useOutletContext<ProjectOutletContext>()
-  const [landUri, setLandUri] = useState(FWU_LAENDER[0].uri)
+  const [landUri, setLandUri] = useState(FWU_STATES.find((x) => x.code === 'SN')!.iri)
   const [subjectFilter, setSubjectFilter] = useState('biolog')
   const [documents, setDocuments] = useState<FwuDocument[] | null>(null)
   const [selectedDoc, setSelectedDoc] = useState<FwuDocument | null>(null)
@@ -383,7 +385,7 @@ export function FwuImportPanel() {
     setSelectedDoc(doc); setCandidates([]); setSelected(new Set())
     setBusy(true); setNotice(null)
     try {
-      const items = await discoverFineGrainedContent(doc)
+      const items = await discoverContent(doc)
       setCandidates(items)
       if (items.length === 0) setNotice({ kind: 'bad', text: 'No fine-grained Lernziel content found in this document.' })
     } catch (err) {
@@ -405,7 +407,7 @@ export function FwuImportPanel() {
     })
   }
 
-  const land = FWU_LAENDER.find((l) => l.uri === landUri)!
+  const land = FWU_STATES.find((l) => l.iri === landUri)!
 
   const importSelected = async () => {
     if (selected.size === 0) return
@@ -414,15 +416,32 @@ export function FwuImportPanel() {
       const rows = candidates
         .filter((c) => selected.has(c.uri))
         .map((c) => {
+          const grades = gradeBand.trim() || gradeBandFrom(c.grades)
+          const subject = c.document.subjects[0]?.label ?? subjectFilter
           const item: CanonicalCurriculumItem = {
             sourceFormat: 'fwu-lehrplan-ontologie',
-            sourceRef: { individualUri: c.uri, landOntology: land.label, documentUri: c.documentUri },
+            sourceRef: {
+              individualUri: c.uri,
+              documentUri: c.document.uri,
+              documentTitle: c.document.title,
+              landOntology: land.label,
+              schoolTypes: c.document.schoolTypes,
+              subjects: c.document.subjects,
+              grades: c.grades,
+              headings: c.path,
+            },
             jurisdiction: land.jurisdiction,
             language: 'de',
-            subject: subjectFilter,
-            gradeBand: gradeBand || undefined,
+            subject,
+            gradeBand: grades || undefined,
             fullStatement: c.label,
             concepts: [],
+            rights: {
+              content_license: FWU_LICENCE.content_license,
+              rights_holder: FWU_LICENCE.rights_holder,
+              license_or_rights_note: FWU_LICENCE.license_or_rights_note,
+              rights_status: FWU_LICENCE.rights_status,
+            },
             provenance: { ingestedFrom: 'fwu-lehrplan-ontologie', ingestedAt: todayIso(), importedVia: 'openlpm-import-ui', conceptTagged: false },
           }
           return {
@@ -431,10 +450,10 @@ export function FwuImportPanel() {
             object_type: 'performance_indicator' as const,
             title: c.label.slice(0, 90),
             description: c.label,
-            grade_band: gradeBand || null,
-            subject_area: subjectFilter,
+            grade_band: grades || null,
+            subject_area: subject,
             content: item,
-            schema_version: 'fwu-lehrplan-ontologie-v1',
+            schema_version: 'fwu-lehrplan-ontologie-v2',
             status: 'draft' as const,
           }
         })
@@ -451,9 +470,10 @@ export function FwuImportPanel() {
   return (
     <div>
       <p className="muted" style={{ marginBottom: 12 }}>
-        Queries FWU-DE's live public Lehrplan-Ontologie for a German Bundesland's curriculum
-        documents. Confirmed live for Sachsen, Bayern, Brandenburg, and Rheinland-Pfalz — other
-        Länder may not have data loaded upstream yet.
+        Reads German curricula from FWU's public server (project MEM). It currently holds Bayern, Berlin,
+        Rheinland-Pfalz and Sachsen. The data is shared under{' '}
+        <a href={FWU_LICENCE.url} target="_blank" rel="noreferrer">{FWU_LICENCE.content_license}</a>: credit FWU,
+        and share anything adapted from it on the same terms.
       </p>
       <NoticeBox notice={notice} onClear={() => setNotice(null)} />
 
@@ -461,8 +481,8 @@ export function FwuImportPanel() {
         <div className="field">
           <label>Bundesland</label>
           <select value={landUri} onChange={(e) => setLandUri(e.target.value)}>
-            {FWU_LAENDER.map((l) => (
-              <option key={l.uri} value={l.uri}>{l.label}</option>
+            {FWU_STATES.map((l) => (
+              <option key={l.iri} value={l.iri}>{l.label}</option>
             ))}
           </select>
         </div>
@@ -480,7 +500,11 @@ export function FwuImportPanel() {
           <h3>Documents ({documents.length})</h3>
           {documents.map((d) => (
             <div key={d.uri} className="row" style={{ justifyContent: 'space-between', padding: '4px 0' }}>
-              <span style={{ fontSize: 13 }}>{d.title}</span>
+              <span style={{ fontSize: 13 }}>
+                {d.title}
+                {d.schoolTypes.some((x) => x.label) && <span className="muted"> · {d.schoolTypes.map((x) => x.label).filter(Boolean).join(', ')}</span>}
+                {d.grades.length > 0 && <span className="muted"> · grades {gradeBandFrom(d.grades)}</span>}
+              </span>
               <button className="btn btn-mini" onClick={() => openDocument(d)} disabled={busy}>
                 {selectedDoc?.uri === d.uri ? 'Selected' : 'Open'}
               </button>
@@ -499,7 +523,7 @@ export function FwuImportPanel() {
             </div>
             <div className="field">
               <label>Grade band label</label>
-              <input value={gradeBand} onChange={(e) => setGradeBand(e.target.value)} placeholder="e.g. 9-10" />
+              <input value={gradeBand} onChange={(e) => setGradeBand(e.target.value)} placeholder="empty keeps each item's grade" />
             </div>
           </div>
           <p className="muted" style={{ fontSize: 12 }}>{filtered.length} of {candidates.length} items shown.</p>
@@ -507,7 +531,12 @@ export function FwuImportPanel() {
             {filtered.map((c) => (
               <label key={c.uri} className="row" style={{ alignItems: 'flex-start', gap: 8, padding: '4px 0' }}>
                 <input type="checkbox" checked={selected.has(c.uri)} onChange={() => toggle(c.uri)} style={{ marginTop: 3 }} />
-                <span style={{ fontSize: 13 }}>{c.label}</span>
+                <span style={{ fontSize: 13 }}>
+                  {c.label}
+                  <span className="muted" style={{ display: 'block', fontSize: 11 }}>
+                    {[c.grades.length ? `grade ${gradeBandFrom(c.grades)}` : '', ...c.path].filter(Boolean).join(' › ')}
+                  </span>
+                </span>
               </label>
             ))}
           </div>
