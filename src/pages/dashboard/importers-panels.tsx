@@ -523,7 +523,7 @@ export function FwuImportPanel() {
             </div>
             <div className="field">
               <label>Grade band label</label>
-              <input value={gradeBand} onChange={(e) => setGradeBand(e.target.value)} placeholder="leave empty to keep each item's own grade" />
+              <input value={gradeBand} onChange={(e) => setGradeBand(e.target.value)} placeholder="empty keeps each item's grade" />
             </div>
           </div>
           <p className="muted" style={{ fontSize: 12 }}>{filtered.length} of {candidates.length} items shown.</p>
