@@ -461,10 +461,13 @@ def parse_file(file_path, source_repo, default_jurisdiction, warnings, edges):
 
 # Turns each predecessor/successor edge into real adjacent bars: the
 # predecessor's effective_until becomes the successor's own start date (it
-# was in force right up until the new edition began), and the successor
-# itself gets an open bar (effective_from set, effective_until left null --
-# "still in force" -- unless ITS OWN successor edge sets it in a later
-# iteration of this same loop). Both ends' event_date is cleared when
+# was in force right up until the new edition began), unless the predecessor
+# names its own end date (dateEnd). Many plans start grade by grade, so two
+# editions apply side by side for some years: the Thuringia biology plan of
+# 2024 runs until summer 2029 although the 2026 plan started in August 2026.
+# The successor itself gets an open bar (effective_from set, effective_until
+# left null -- "still in force" -- unless ITS OWN successor edge sets it in a
+# later iteration of this same loop). Both ends' event_date is cleared when
 # converted to a range, since a record that's part of a chain is a standing
 # edition rather than a one-off point. Mutates `records_by_key` in place;
 # returns the count of edges actually resolved (an edge whose other end
@@ -496,7 +499,7 @@ def resolve_supersession_chains(by_repo, edges):
             continue
         predecessor["event_date"] = None
         predecessor["effective_from"] = predecessor_start
-        predecessor["effective_until"] = successor_start
+        predecessor["effective_until"] = predecessor["content"].get("dateEnd") or successor_start
         successor["event_date"] = None
         successor["effective_from"] = successor_start
         # Deliberately NOT touching successor["effective_until"] here -- if
