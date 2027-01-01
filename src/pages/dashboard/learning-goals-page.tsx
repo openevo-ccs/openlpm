@@ -122,7 +122,7 @@ function EvolutionChip({ evolution }: { evolution: EvolutionTag }) {
     </span>
   )
 }
-import { CaseImportPanel, DirectCaseImportPanel, FwuImportPanel, UploadImportPanel, ExportPanel } from './importers-panels'
+import { CaseExchangePanel, CaseImportPanel, FwuImportPanel, UploadImportPanel, ExportPanel } from './importers-panels'
 import { getLibraryForProject, resolveOptionLists } from '@/lib/supabase/prompt-libraries'
 import { MethodsWorkspace } from './methods-page'
 import { METHOD_ICON } from './student/student-lernziele-page'
@@ -182,22 +182,18 @@ function matchesGrade(band: string | null, filter: string): boolean {
 
 export default function LearningGoalsPage() {
   const { project } = useOutletContext<ProjectOutletContext>()
-  // Real feedback 2026-10-10 (Dustin, Biologiedidaktik I): the two US-specific import
-  // panels (CASE Network's direct state API and its browse-by-state picker) are dead
-  // weight on a project that will only ever import German Lehrplan documents. Rather
-  // than removing them globally -- plenty of real projects (EvoMentor, the US/India
-  // curriculum repositories) genuinely need them -- a project whose working_languages
-  // is German-only has no legitimate use for a US-standards importer, so those two
-  // tabs are hidden for it specifically. Any project that also declares English (or
+  // Real feedback 2026-10-10 (Dustin, Biologiedidaktik I): the US import panels are dead
+  // weight on a project that will only ever import German Lehrplan documents, so a project
+  // whose working_languages is German-only does not see them. Since 2027-01-01 this applies
+  // to the browse-by-state picker alone: the CASE tab also exchanges models with other
+  // OpenLPM installations, which German projects need too. Any project that also declares English (or
   // any other language) keeps the full set unchanged.
   const germanOnly = project.working_languages?.length === 1 && project.working_languages[0] === 'de'
   const tabs = [
     { label: 'Browse', content: <BrowseTab /> },
     { label: 'Methods', content: <MethodsTab /> },
-    ...(germanOnly ? [] : [
-      { label: 'Import: Direct state API', content: <DirectCaseImportPanel /> },
-      { label: 'Import: Browse US states', content: <CaseImportPanel /> },
-    ]),
+    { label: 'Import: CASE', content: <CaseExchangePanel /> },
+    ...(germanOnly ? [] : [{ label: 'Import: Browse US states', content: <CaseImportPanel /> }]),
     { label: 'Import: German Lehrplan', content: <FwuImportPanel /> },
     { label: 'Import: Upload a file', content: <UploadImportPanel /> },
     { label: 'Export', content: <ExportPanel /> },

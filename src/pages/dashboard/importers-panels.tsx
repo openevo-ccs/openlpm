@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { Download, Upload, X } from 'lucide-react'
 import type { ProjectOutletContext } from './project-layout'
@@ -27,10 +27,12 @@ import {
   listCfDocuments,
   cfPackageUrl,
   classifyCfLicense,
-  leafCfItems,
   type CfDocumentSummary,
   type CfPackage,
 } from '@/lib/importers/caseDirect'
+import { buildCaseImport, isCasePackage, planCaseImport, takeOverWording, withHeadings, type ExistingGoal, type GoalState, type PlannedGoal } from '@/lib/importers/caseExchange'
+import { buildCasePackage, projectLicence, type ExportConnection, type ExportGoal, type ExportHeading } from '@/lib/exporters/casePackage'
+import { downloadBlob } from '@/lib/export-import'
 import { todayIso, type CanonicalCurriculumItem } from '@/lib/importers/types'
 
 // Formerly the standalone "Import / export" sidebar tab. 2026-09-13
@@ -174,185 +176,229 @@ export function CaseImportPanel() {
 
 // ---------------------------------------------------------------- Direct state CASE API import
 
-export function DirectCaseImportPanel() {
+/** Every row of a query, in pages of 1000, so that large projects are complete. */
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const rows: T[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999)
+    if (error) throw new Error(error.message)
+    const got = (data ?? []) as T[]
+    rows.push(...got)
+    if (got.length < 1000) return rows
+  }
+}
+
+const STATE_LABEL: Record<GoalState, string> = { new: 'new', same: 'already here', changed: 'changed at the source' }
+
+export function CaseExchangePanel() {
   const { project, supabase, defaultBranchId } = useOutletContext<ProjectOutletContext>()
   const [input, setInput] = useState('')
   const [documents, setDocuments] = useState<CfDocumentSummary[] | null>(null)
   const [base, setBase] = useState('')
   const [pkg, setPkg] = useState<CfPackage | null>(null)
+  const [address, setAddress] = useState<string | null>(null)
+  const [existing, setExisting] = useState<ExistingGoal[]>([])
   const [keyword, setKeyword] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [gradeBand, setGradeBand] = useState('')
+  const [structure, setStructure] = useState(true)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
 
-  const load = async () => {
-    setBusy(true); setNotice(null); setDocuments(null); setPkg(null); setSelected(new Set())
-    try {
-      if (/\/CFPackages\//.test(input)) {
-        setPkg(await fetchCfPackage(input.trim()))
-      } else {
-        const { base: b, documents: docs } = await listCfDocuments(input)
-        setBase(b)
-        setDocuments(docs)
-      }
-    } catch (err) {
-      setNotice({ kind: 'bad', text: err instanceof Error ? err.message : 'Could not reach that CASE API.' })
-    }
-    setBusy(false)
+  const readExisting = () => allRows<ExistingGoal>((from, to) => supabase
+    .from('lpm_data_objects').select('id, title, description, content, status')
+    .eq('project_id', project.id).eq('content->>sourceFormat', 'case').order('id').range(from, to))
+
+  const show = async (next: unknown, from: string | null) => {
+    if (!isCasePackage(next)) throw new Error('This is not a CASE file. A CASE file contains one document and its learning goals.')
+    setExisting(await readExisting())
+    setPkg(next); setAddress(from); setSelected(new Set())
+    setStructure(planCaseImport(next, []).fromOpenLpm)
   }
 
-  const openDocument = async (doc: CfDocumentSummary) => {
-    setBusy(true); setNotice(null); setPkg(null); setSelected(new Set())
-    try {
-      setPkg(await fetchCfPackage(cfPackageUrl(base, doc.identifier)))
-    } catch (err) {
-      setNotice({ kind: 'bad', text: err instanceof Error ? err.message : 'Could not load that document.' })
-    }
-    setBusy(false)
-  }
-
-  const verdict = pkg ? classifyCfLicense(pkg.CFDocument.licenseURI) : null
-  const leaves = pkg ? leafCfItems(pkg) : []
-  const filtered = keyword.trim() ? leaves.filter((i) => i.fullStatement.toLowerCase().includes(keyword.trim().toLowerCase())) : leaves
-
-  const toggle = (id: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  const importSelected = async () => {
-    if (!pkg || verdict !== 'ALLOW_FULL' || selected.size === 0) return
+  const run = async (work: () => Promise<void>, failed: string) => {
     setBusy(true); setNotice(null)
-    try {
-      const rows = leaves.filter((i) => selected.has(i.identifier)).map((i) => {
-        const item: CanonicalCurriculumItem = {
-          sourceFormat: 'case',
-          sourceRef: {
-            documentUri: pkg.CFDocument.officialSourceURL ?? null,
-            itemIdentifier: i.identifier,
-            licenseVerdict: 'ALLOW_FULL',
-            license: pkg.CFDocument.licenseURI,
-          },
-          jurisdiction: 'unspecified',
-          language: 'en',
-          subject: pkg.CFDocument.subject?.[0],
-          gradeBand: gradeBand || undefined,
-          fullStatement: i.fullStatement,
-          concepts: [],
-          provenance: { ingestedFrom: 'case', ingestedAt: todayIso(), importedVia: 'openlpm-import-ui', conceptTagged: false },
-        }
-        return {
-          project_id: project.id,
-          branch_id: defaultBranchId,
-          object_type: 'performance_indicator' as const,
-          title: i.fullStatement.slice(0, 90),
-          description: i.fullStatement,
-          grade_band: gradeBand || null,
-          subject_area: pkg.CFDocument.subject?.[0] ?? null,
-          content: item,
-          schema_version: 'case-direct-v1',
-          status: 'draft' as const,
-        }
-      })
-      const { error } = await supabase.from('lpm_data_objects').insert(rows)
-      if (error) throw error
-      setNotice({ kind: 'ok', text: `Imported ${rows.length} item(s) as drafts. Review and accept them from Browse.` })
-      setSelected(new Set())
-    } catch (err) {
-      setNotice({ kind: 'bad', text: err instanceof Error ? err.message : 'Import failed.' })
-    }
+    try { await work() } catch (err) { setNotice({ kind: 'bad', text: err instanceof Error ? err.message : failed }) }
     setBusy(false)
   }
+
+  const load = () => run(async () => {
+    setDocuments(null); setPkg(null)
+    const text = input.trim()
+    if (/\/CFPackages\/|\.json(\?|#|$)/i.test(text)) {
+      const url = /^https?:\/\//i.test(text) ? text : `https://${text}`
+      await show(await fetchCfPackage(url), url)
+    } else {
+      const { base: b, documents: docs } = await listCfDocuments(text)
+      setBase(b); setDocuments(docs)
+    }
+  }, 'Could not reach that address.')
+
+  const openDocument = (doc: CfDocumentSummary) => run(async () => {
+    const url = cfPackageUrl(base, doc.identifier)
+    await show(await fetchCfPackage(url), url)
+  }, 'Could not load that document.')
+
+  const openFile = (file: File) => run(async () => {
+    setDocuments(null); setPkg(null)
+    let parsed: unknown
+    try { parsed = JSON.parse(await file.text()) } catch { throw new Error('This file could not be read. Please choose a CASE file that ends in .json.') }
+    await show(parsed, null)
+  }, 'Could not read that file.')
+
+  const plan = useMemo(() => (pkg ? planCaseImport(pkg, existing) : null), [pkg, existing])
+  const wanted = keyword.trim().toLowerCase()
+  const shown = (plan?.goals ?? []).filter((g) => !g.isHeading && (!wanted || g.item.fullStatement.toLowerCase().includes(wanted)))
+  const open = (g: PlannedGoal) => g.state === 'new' && g.verdict === 'ALLOW_FULL'
+  const closed = plan ? plan.goals.filter((g) => !g.isHeading && g.verdict !== 'ALLOW_FULL').length : 0
+  const changed = (plan?.goals ?? []).filter((g) => g.state === 'changed')
+
+  const toggle = (id: string) => setSelected((prev) => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
+
+  const importSelected = () => run(async () => {
+    if (!pkg || !plan || selected.size === 0) return
+    const chosen = structure ? withHeadings(pkg, selected) : selected
+    const { rows, connections } = buildCaseImport(pkg, plan, chosen, { projectId: project.id, branchId: defaultBranchId, address, gradeBand })
+    for (let i = 0; i < rows.length; i += 200) {
+      const { error } = await supabase.from('lpm_data_objects').insert(rows.slice(i, i + 200) as never)
+      if (error) throw error
+    }
+    const links = structure ? connections : []
+    for (let i = 0; i < links.length; i += 200) {
+      const { error } = await supabase.from('lpm_connections').insert(links.slice(i, i + 200) as never)
+      if (error) throw new Error(`The goals were imported, but their links were not: ${error.message}`)
+    }
+    setExisting(await readExisting())
+    setSelected(new Set())
+    setNotice({ kind: 'ok', text: `Imported ${rows.length} entries${links.length ? ` and ${links.length} links` : ''} as drafts. You can review them under Browse.` })
+  }, 'The import did not work.')
+
+  const takeOver = (g: PlannedGoal) => run(async () => {
+    const { error } = await supabase.from('lpm_data_objects').update(takeOverWording(g) as never).eq('id', g.existing!.id)
+    if (error) throw error
+    setExisting(await readExisting())
+    setNotice({ kind: 'ok', text: 'The goal now has the wording of the source.' })
+  }, 'The change was not saved.')
 
   return (
     <div>
       <p className="muted" style={{ marginBottom: 12 }}>
-        Paste a state's own CASE hosting — its real license, straight from the publisher, is the
-        only thing this path trusts for full-text import. Known example: Virginia hosts its own at{' '}
-        <code>va.satchelcommons.com</code> — paste that to see everything it publishes, or paste a
-        full <code>.../CFPackages/&lt;id&gt;</code> URL directly.
+        CASE is an international format for learning goals and standards. Open a CASE file, for example from another
+        OpenLPM installation, or paste a web address. Virginia publishes its standards at <code>va.satchelcommons.com</code>.
+        Open the same source again later to see what has changed there.
       </p>
       <NoticeBox notice={notice} onClear={() => setNotice(null)} />
 
-      <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+      <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
         <input
-          style={{ flex: 1 }}
+          style={{ flex: '1 1 260px' }}
+          aria-label="Web address of a CASE source"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="e.g. va.satchelcommons.com, or a full CFPackages URL"
+          placeholder="Web address of a CASE file or publisher"
         />
-        <button className="btn btn-primary" onClick={load} disabled={busy || !input.trim()}>Load</button>
+        <button className="btn btn-primary" onClick={load} disabled={busy || !input.trim()}>Open address</button>
+        <label className="btn" style={{ cursor: 'pointer' }}>
+          <Upload size={14} /> Choose a file
+          <input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openFile(f) }} />
+        </label>
       </div>
 
       {documents && (
         <div className="card">
           <h3>Documents ({documents.length})</h3>
-          {documents.map((d) => {
-            const v = classifyCfLicense(d.licenseURI)
-            return (
-              <div key={d.identifier} className="row" style={{ justifyContent: 'space-between', padding: '4px 0' }}>
-                <span style={{ fontSize: 13 }}>
-                  {d.title} <Chip status={v.toLowerCase()} />
-                </span>
-                <button className="btn btn-mini" onClick={() => openDocument(d)} disabled={busy}>Open</button>
-              </div>
-            )
-          })}
+          {documents.map((d) => (
+            <div key={d.identifier} className="row" style={{ justifyContent: 'space-between', padding: '4px 0' }}>
+              <span style={{ fontSize: 13 }}>
+                {d.title} <Chip status={classifyCfLicense(d.licenseURI).toLowerCase()} />
+              </span>
+              <button className="btn btn-mini" onClick={() => openDocument(d)} disabled={busy}>Open</button>
+            </div>
+          ))}
         </div>
       )}
 
-      {pkg && verdict && (
+      {pkg && plan && (
         <div className="card">
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <h3 style={{ margin: 0 }}>{pkg.CFDocument.title}</h3>
-            <Chip status={verdict.toLowerCase()} />
+            <h3 style={{ margin: 0 }}>{plan.title}</h3>
+            <Chip status={plan.verdict.toLowerCase()} />
           </div>
-          <p className="muted" style={{ fontSize: 12 }}>
-            License, straight from the publisher: {pkg.CFDocument.licenseURI?.title ?? 'none stated'}
-          </p>
-
-          {verdict !== 'ALLOW_FULL' ? (
+          <p className="muted" style={{ fontSize: 12 }}>Licence stated by the publisher: {plan.licence}</p>
+          {closed > 0 && (
             <div className="notice notice-bad">
-              {verdict === 'BLOCKED'
-                ? 'The publisher’s own license doesn’t allow reusing this wording, so it can’t be imported.'
-                : 'This license isn’t clearly open, so real wording can’t be imported automatically.'}
+              {closed === plan.goals.filter((g) => !g.isHeading).length
+                ? 'The licence does not clearly allow reuse of this wording, so it cannot be imported.'
+                : `${closed} goals have a licence that does not clearly allow reuse. They cannot be imported.`}
             </div>
-          ) : (
-            <>
-              <div className="grid grid-2">
-                <div className="field">
-                  <label>Filter by keyword (optional)</label>
-                  <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="e.g. evolution" />
-                </div>
-                <div className="field">
-                  <label>Grade band label</label>
-                  <input value={gradeBand} onChange={(e) => setGradeBand(e.target.value)} placeholder="e.g. 9-12" />
-                </div>
-              </div>
-              <p className="muted" style={{ fontSize: 12 }}>{filtered.length} of {leaves.length} items shown.</p>
-              <div style={{ maxHeight: 320, overflowY: 'auto', marginBottom: 10 }}>
-                {filtered.map((i) => (
-                  <label key={i.identifier} className="row" style={{ alignItems: 'flex-start', gap: 8, padding: '4px 0' }}>
-                    <input type="checkbox" checked={selected.has(i.identifier)} onChange={() => toggle(i.identifier)} style={{ marginTop: 3 }} />
-                    <span style={{ fontSize: 13 }}>{i.fullStatement}</span>
-                  </label>
-                ))}
-              </div>
-              <button className="btn btn-primary" onClick={importSelected} disabled={busy || selected.size === 0}>
-                <Upload size={14} /> Import {selected.size || ''} selected item(s) as drafts
-              </button>
-            </>
           )}
+
+          {(changed.length > 0 || plan.gone.length > 0) && (
+            <div style={{ marginBottom: 12 }}>
+              <h4 style={{ margin: '8px 0 4px' }}>Changes at the source since the last import</h4>
+              {changed.map((g) => (
+                <div key={g.item.identifier} style={{ padding: '6px 0', fontSize: 13 }}>
+                  <div><span className="muted">Before:</span> {g.before}</div>
+                  <div><span className="muted">Now:</span> {g.item.fullStatement}</div>
+                  {g.existing && !sameWording(g.existing.description, g.before) && (
+                    <div className="muted">This goal was also edited in this project: {g.existing.description}</div>
+                  )}
+                  <button className="btn btn-mini" onClick={() => takeOver(g)} disabled={busy || g.verdict !== 'ALLOW_FULL'}>Use the new wording</button>
+                </div>
+              ))}
+              {plan.gone.length > 0 && (
+                <p style={{ fontSize: 13 }}>No longer in the source: {plan.gone.map((g) => g.title).join('; ')}</p>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-2">
+            <div className="field">
+              <label>Search (optional)</label>
+              <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="e.g. evolution" />
+            </div>
+            <div className="field">
+              <label>Grade for all imported goals (optional)</label>
+              <input value={gradeBand} onChange={(e) => setGradeBand(e.target.value)} placeholder="Leave empty to use the grades of the source" />
+            </div>
+          </div>
+          <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+            <p className="muted" style={{ fontSize: 12, margin: 0 }}>{shown.length} goals shown, {shown.filter(open).length} of them new.</p>
+            <button className="btn btn-mini" type="button" onClick={() => setSelected(new Set(shown.filter(open).map((g) => g.item.identifier)))}>Select all new goals</button>
+          </div>
+          <div style={{ maxHeight: 320, overflowY: 'auto', marginBottom: 10 }}>
+            {shown.map((g) => (
+              <label key={g.item.identifier} className="row" style={{ alignItems: 'flex-start', gap: 8, padding: '4px 0' }}>
+                <input type="checkbox" checked={selected.has(g.item.identifier)} disabled={!open(g)} onChange={() => toggle(g.item.identifier)} style={{ marginTop: 3 }} />
+                <span style={{ fontSize: 13 }}>
+                  {g.item.fullStatement}
+                  <span className="muted" style={{ display: 'block', fontSize: 11 }}>
+                    {[g.gradeBand ? `grade ${g.gradeBand}` : '', g.item.humanCodingScheme ?? '', STATE_LABEL[g.state], g.verdict === 'ALLOW_FULL' ? '' : `licence: ${g.licence}`].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <label className="row" style={{ alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
+            <input type="checkbox" checked={structure} onChange={(e) => setStructure(e.target.checked)} style={{ marginTop: 3 }} />
+            <span style={{ fontSize: 13 }}>Also import the headings above these goals and the links between them</span>
+          </label>
+          <button className="btn btn-primary" onClick={importSelected} disabled={busy || selected.size === 0}>
+            <Upload size={14} /> Import {selected.size || ''} selected goals as drafts
+          </button>
         </div>
       )}
     </div>
   )
 }
+
+const sameWording = (a: string | null | undefined, b: string | null | undefined) =>
+  (a ?? '').replace(/\s+/g, ' ').trim() === (b ?? '').replace(/\s+/g, ' ').trim()
 
 // ---------------------------------------------------------------- FWU/MEM-Schule (DE) import
 
@@ -762,50 +808,78 @@ export function UploadImportPanel() {
 export function ExportPanel() {
   const { project, supabase } = useOutletContext<ProjectOutletContext>()
   const [busy, setBusy] = useState(false)
+  const [onlyAccepted, setOnlyAccepted] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
 
-  const exportProject = async () => {
+  const run = async (work: () => Promise<string>) => {
     setBusy(true); setNotice(null)
-    try {
-      const { data, error } = await supabase
-        .from('lpm_data_objects')
-        .select('title, description, grade_band, subject_area, content, status, created_at')
-        .eq('project_id', project.id)
-        .order('created_at', { ascending: true })
-      if (error) throw error
-
-      const payload = {
-        exportedFrom: 'OpenLPM',
-        project: { slug: project.slug, name: project.name },
-        exportedAt: todayIso(),
-        itemCount: data?.length ?? 0,
-        items: data ?? [],
-      }
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${project.slug}-openlpm-export-${todayIso()}.json`
-      a.click()
-      URL.revokeObjectURL(url)
-      setNotice({ kind: 'ok', text: `Exported ${payload.itemCount} item(s).` })
-    } catch (err) {
-      setNotice({ kind: 'bad', text: err instanceof Error ? err.message : 'Export failed.' })
+    try { setNotice({ kind: 'ok', text: await work() }) } catch (err) {
+      setNotice({ kind: 'bad', text: err instanceof Error ? err.message : 'The export did not work.' })
     }
     setBusy(false)
   }
 
+  const exportCase = () => run(async () => {
+    const goals = await allRows<ExportGoal>((from, to) => supabase
+      .from('lpm_data_objects').select('id, object_type, title, description, grade_band, subject_area, content, status, updated_at, created_at')
+      .eq('project_id', project.id).order('created_at').order('id').range(from, to))
+    const connections = await allRows<ExportConnection>((from, to) => supabase
+      .from('lpm_connections').select('id, from_object_id, to_object_id, relation_type, status, rationale, created_at')
+      .eq('project_id', project.id).order('id').range(from, to))
+    const headingGoals = await allRows<{ node_id: string; data_object_id: string }>((from, to) => supabase
+      .from('curriculum_repository_node_goals').select('node_id, data_object_id')
+      .eq('project_id', project.id).order('node_id').order('data_object_id').range(from, to))
+    const headings: ExportHeading[] = []
+    if (headingGoals.length) {
+      // The headings belong to the official curriculum, which is kept in a separate project.
+      const { data, error } = await supabase.from('curriculum_repository_structure_nodes').select('project_id').eq('id', headingGoals[0].node_id).maybeSingle()
+      if (error) throw error
+      if (data) headings.push(...await allRows<ExportHeading>((from, to) => supabase
+        .from('curriculum_repository_structure_nodes').select('id, parent_id, level, label_de, label_en, grade_band, sort_order, updated_at')
+        .eq('project_id', data.project_id).order('id').range(from, to)))
+    }
+    const { pkg, summary } = buildCasePackage({ project, goals, connections, headings, headingGoals, onlyAccepted, now: new Date().toISOString() })
+    if (summary.goals === 0) throw new Error('This project has no learning goals to export.')
+    downloadBlob(new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' }), `${project.slug}-case-${todayIso()}.json`)
+    const { assessments, archived, notAccepted, proposedLinks } = summary.leftOut
+    const out = [assessments && `${assessments} assessment tasks`, archived && `${archived} archived or rejected goals`, notAccepted && `${notAccepted} drafts`, proposedLinks && `${proposedLinks} links that wait for review`].filter(Boolean)
+    return `Exported ${summary.goals} entries${summary.headings ? `, ${summary.headings} curriculum headings` : ''} and ${summary.links} links.${out.length ? ` Left out: ${out.join(', ')}.` : ''}`
+  })
+
+  const exportJson = () => run(async () => {
+    const items = await allRows<Record<string, unknown>>((from, to) => supabase
+      .from('lpm_data_objects').select('title, description, grade_band, subject_area, content, status, created_at')
+      .eq('project_id', project.id).order('created_at', { ascending: true }).order('id').range(from, to))
+    const payload = { exportedFrom: 'OpenLPM', project: { slug: project.slug, name: project.name }, exportedAt: todayIso(), itemCount: items.length, items }
+    downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), `${project.slug}-openlpm-export-${todayIso()}.json`)
+    return `Exported ${items.length} entries.`
+  })
+
   return (
     <div>
-      <p className="muted" style={{ marginBottom: 12 }}>
-        Downloads every curriculum item in this project as a single JSON file, in the same
-        canonical shape used across the OpenEvo ecosystem — importable into another OpenLPM
-        project, or read by any tool that understands plain JSON.
-      </p>
       <NoticeBox notice={notice} onClear={() => setNotice(null)} />
-      <button className="btn btn-primary" onClick={exportProject} disabled={busy}>
-        <Download size={14} /> Export this project as JSON
-      </button>
+      <div className="card">
+        <h3>CASE file</h3>
+        <p className="muted">
+          An international format for learning goals and standards. Other platforms that support CASE and other OpenLPM
+          installations can read the file. It contains the goals, their order and links, the grades and the licence.
+        </p>
+        <p className="muted">Licence of this project: {projectLicence(project).title}. You can change it in the project settings.</p>
+        <label className="row" style={{ alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
+          <input type="checkbox" checked={onlyAccepted} onChange={(e) => setOnlyAccepted(e.target.checked)} style={{ marginTop: 3 }} />
+          <span style={{ fontSize: 13 }}>Leave out goals that are still drafts</span>
+        </label>
+        <button className="btn btn-primary" onClick={exportCase} disabled={busy}>
+          <Download size={14} /> Export as CASE file
+        </button>
+      </div>
+      <div className="card">
+        <h3>OpenLPM file</h3>
+        <p className="muted">Contains every field of the goals in this project as JSON. Links between goals are only in the CASE file.</p>
+        <button className="btn" onClick={exportJson} disabled={busy}>
+          <Download size={14} /> Export as OpenLPM file
+        </button>
+      </div>
     </div>
   )
 }
