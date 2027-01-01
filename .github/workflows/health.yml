@@ -22,4 +22,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:fwu
+      - run: npm run test:case
       - run: npm run health -- --only source,code,live
