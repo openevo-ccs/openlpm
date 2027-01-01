@@ -189,6 +189,7 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
 }
 
 const STATE_LABEL: Record<GoalState, string> = { new: 'new', same: 'already here', changed: 'changed at the source' }
+const REUSE_LABEL = { ALLOW_FULL: 'reuse allowed', CITATION_ONLY: 'license unclear', BLOCKED: 'reuse not allowed' }
 
 export function CaseExchangePanel() {
   const { project, supabase, defaultBranchId } = useOutletContext<ProjectOutletContext>()
@@ -295,13 +296,15 @@ export function CaseExchangePanel() {
       <NoticeBox notice={notice} onClear={() => setNotice(null)} />
 
       <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-        <input
-          style={{ flex: '1 1 260px' }}
-          aria-label="Web address of a CASE source"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Web address of a CASE file or publisher"
-        />
+        <div className="field" style={{ flex: '1 1 260px', margin: 0 }}>
+          <input
+            aria-label="Web address of a CASE source"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Web address of a CASE file or publisher"
+            style={{ width: '100%' }}
+          />
+        </div>
         <button className="btn btn-primary" onClick={load} disabled={busy || !input.trim()}>Open address</button>
         <label className="btn" style={{ cursor: 'pointer' }}>
           <Upload size={14} /> Choose a file
@@ -315,7 +318,7 @@ export function CaseExchangePanel() {
           {documents.map((d) => (
             <div key={d.identifier} className="row" style={{ justifyContent: 'space-between', padding: '4px 0' }}>
               <span style={{ fontSize: 13 }}>
-                {d.title} <Chip status={classifyCfLicense(d.licenseURI).toLowerCase()} />
+                {d.title} <span className="muted">({REUSE_LABEL[classifyCfLicense(d.licenseURI)]})</span>
               </span>
               <button className="btn btn-mini" onClick={() => openDocument(d)} disabled={busy}>Open</button>
             </div>
@@ -325,16 +328,13 @@ export function CaseExchangePanel() {
 
       {pkg && plan && (
         <div className="card">
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <h3 style={{ margin: 0 }}>{plan.title}</h3>
-            <Chip status={plan.verdict.toLowerCase()} />
-          </div>
-          <p className="muted" style={{ fontSize: 12 }}>Licence stated by the publisher: {plan.licence}</p>
+          <h3 style={{ margin: 0 }}>{plan.title}</h3>
+          <p className="muted" style={{ fontSize: 12 }}>License stated by the publisher: {plan.licence} ({REUSE_LABEL[plan.verdict]})</p>
           {closed > 0 && (
             <div className="notice notice-bad">
               {closed === plan.goals.filter((g) => !g.isHeading).length
-                ? 'The licence does not clearly allow reuse of this wording, so it cannot be imported.'
-                : `${closed} goals have a licence that does not clearly allow reuse. They cannot be imported.`}
+                ? 'The license does not clearly allow reuse of this wording, so it cannot be imported.'
+                : `${closed} goals have a license that does not clearly allow reuse. They cannot be imported.`}
             </div>
           )}
 
@@ -373,12 +373,12 @@ export function CaseExchangePanel() {
           </div>
           <div style={{ maxHeight: 320, overflowY: 'auto', marginBottom: 10 }}>
             {shown.map((g) => (
-              <label key={g.item.identifier} className="row" style={{ alignItems: 'flex-start', gap: 8, padding: '4px 0' }}>
-                <input type="checkbox" checked={selected.has(g.item.identifier)} disabled={!open(g)} onChange={() => toggle(g.item.identifier)} style={{ marginTop: 3 }} />
-                <span style={{ fontSize: 13 }}>
+              <label key={g.item.identifier} className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap', gap: 8, padding: '4px 0' }}>
+                <input type="checkbox" checked={selected.has(g.item.identifier)} disabled={!open(g)} onChange={() => toggle(g.item.identifier)} style={{ marginTop: 3, flex: 'none' }} />
+                <span style={{ fontSize: 13, minWidth: 0 }}>
                   {g.item.fullStatement}
                   <span className="muted" style={{ display: 'block', fontSize: 11 }}>
-                    {[g.gradeBand ? `grade ${g.gradeBand}` : '', g.item.humanCodingScheme ?? '', STATE_LABEL[g.state], g.verdict === 'ALLOW_FULL' ? '' : `licence: ${g.licence}`].filter(Boolean).join(' · ')}
+                    {[g.gradeBand ? (/^[K\d]/.test(g.gradeBand) ? `grade ${g.gradeBand}` : g.gradeBand) : '', g.item.humanCodingScheme ?? '', STATE_LABEL[g.state], g.officialWording ? 'official wording, the terms of the curriculum apply' : '', g.verdict === 'ALLOW_FULL' ? '' : `license: ${g.licence}`].filter(Boolean).join(' · ')}
                   </span>
                 </span>
               </label>
@@ -873,9 +873,9 @@ export function ExportPanel() {
         <h3>CASE file</h3>
         <p className="muted">
           An international format for learning goals and standards. Other platforms that support CASE and other OpenLPM
-          installations can read the file. It contains the goals, their order and links, the grades and the licence.
+          installations can read the file. It contains the goals, their order and links, the grades and the license.
         </p>
-        <p className="muted">Licence of this project: {projectLicence(project).title}. You can change it in the project settings.</p>
+        <p className="muted">License of this project: {projectLicence(project).title}. You can change it in the project settings.</p>
         <label className="row" style={{ alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
           <input type="checkbox" checked={onlyAccepted} onChange={(e) => setOnlyAccepted(e.target.checked)} style={{ marginTop: 3 }} />
           <span style={{ fontSize: 13 }}>Leave out goals that are still drafts</span>

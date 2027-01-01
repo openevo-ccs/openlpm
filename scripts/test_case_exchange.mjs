@@ -56,6 +56,13 @@ test('a text that came with a licence keeps it', () => {
   assert.ok(X.projectLicence({ content_license: 'custom', content_license_note: 'CC BY-ND 4.0' }).uri.startsWith('urn:'))
 })
 
+test('official wording is marked and does not get the license of the project', () => {
+  const { pkg } = make({ goals: [goal(11, { content: { originaltext: 'Students explain topic 11.', curriculum_version: '2026' } })], connections: [] })
+  assert.match(pkg.CFItems[0].notes, /official curriculum, edition 2026/)
+  assert.match(X.caseTable(pkg)[0].License, /^Official wording/)
+  assert.ok(M.planCaseImport(pkg, []).goals[0].officialWording)
+})
+
 test('headings of an official curriculum stand above the goals', () => {
   const h = (n, parent, label) => ({ id: id(n), parent_id: parent ? id(parent) : null, level: 'topic', label_de: label, label_en: null, grade_band: '5/6', sort_order: n })
   const { pkg, summary } = make({ goals: [goal(11)], connections: [], headings: [h(30, null, 'Plan'), h(31, 30, 'Thema'), h(32, 30, 'Ohne Ziel')], headingGoals: [{ node_id: id(31), data_object_id: id(11) }] })

@@ -241,6 +241,7 @@ export function buildCasePackage(input: ExportInput): { pkg: Json; summary: Expo
     const own = goalLicence(c)
     const code = asText(c.humanCodingScheme) || asText(c.id)
     const edition = asText(c.curriculum_version)
+    const official = Boolean(edition && asText(c.originaltext))
     const type = TYPE_NAME[g.object_type]
     nodeLink.set(g.id, link(g.title || statement, g.id))
     CFItems.push({
@@ -252,9 +253,9 @@ export function buildCasePackage(input: ExportInput): { pkg: Json; summary: Expo
       ...(asText(c.language) && asText(c.language) !== 'unspecified' ? { language: asText(c.language) } : language ? { language } : {}),
       ...(levels.length ? { educationLevel: levels } : {}),
       ...(own ? { licenseURI: licenceLink(own) } : {}),
-      ...(edition && asText(c.originaltext) ? { notes: `Wording from an official curriculum, edition ${edition}. The terms of that curriculum apply to it.` } : {}),
+      ...(official ? { notes: `Wording from an official curriculum, edition ${edition}. The terms of that curriculum apply to it.` } : {}),
       lastChangeDateTime: time(g.updated_at, g.created_at, now),
-      extensions: { openlpm: { objectType: g.object_type, status: g.status ?? 'draft', ...(g.grade_band ? { gradeBand: g.grade_band } : {}) } },
+      extensions: { openlpm: { objectType: g.object_type, status: g.status ?? 'draft', ...(g.grade_band ? { gradeBand: g.grade_band } : {}), ...(official ? { officialWording: true } : {}) } },
     })
     const origin = originOf(c)
     if (origin) {
@@ -299,7 +300,7 @@ export function buildCasePackage(input: ExportInput): { pkg: Json; summary: Expo
       ...(asText(project.description) ? { description: asText(project.description) } : {}),
       ...(subjects.length ? { subject: subjects } : {}), ...(language ? { language } : {}),
       version: stamp.slice(0, 10), adoptionStatus: 'Draft', licenseURI: documentLicence, lastChangeDateTime: stamp,
-      notes: 'The licence of this document covers the work of the project. Wording from other sources keeps the terms of its source, stated at the item where they are known.',
+      notes: 'The license of this document covers the work of the project. Wording from other sources keeps the terms of its source, stated at the item where they are known.',
       extensions: { openlpm: { export: 'case-1', project: project.slug } },
     },
     CFItems,
@@ -312,7 +313,7 @@ export function buildCasePackage(input: ExportInput): { pkg: Json; summary: Expo
   return { pkg, summary: { goals: goals.length, headings: headings.length, links, leftOut } }
 }
 
-export const TABLE_COLUMNS = ['Subject', 'Strand', 'Grade', 'Standard', 'Benchmark', 'Code', 'Licence', 'Identifier']
+export const TABLE_COLUMNS = ['Subject', 'Strand', 'Grade', 'Standard', 'Benchmark', 'Code', 'License', 'Identifier']
 
 /**
  * The learning goals of a package as a table with five levels. School planning platforms load a school's
@@ -345,7 +346,8 @@ export function caseTable(pkg: Json): Record<string, string>[] {
       Standard: path.slice(1).join(' > ') || path[0] || 'Not stated',
       Benchmark: oneLine(asText(i.fullStatement)),
       Code: asText(i.humanCodingScheme),
-      Licence: asText(asObject(i.licenseURI).title) || asText(asObject(doc.licenseURI).title),
+      License: asText(asObject(i.licenseURI).title)
+        || (asObject(asObject(i.extensions).openlpm).officialWording ? 'Official wording: the terms of the curriculum apply' : asText(asObject(doc.licenseURI).title)),
       Identifier: asText(i.identifier),
     }
   })

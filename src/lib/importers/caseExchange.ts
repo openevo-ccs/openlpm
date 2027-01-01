@@ -22,6 +22,8 @@ export interface PlannedGoal {
   isHeading: boolean
   verdict: LicenseVerdict
   licence: string
+  /** The wording comes from an official curriculum, whose terms apply to it. */
+  officialWording: boolean
   state: GoalState
   existing?: ExistingGoal
   /** The wording that was imported last time, when it differs from the source now. */
@@ -82,6 +84,7 @@ export function planCaseImport(pkg: CfPackage, existing: ExistingGoal[]): Import
       gradeBand: asText(ours.gradeBand) || gradeBandOf(item.educationLevel),
       verdict: own ? classifyCfLicense(own) : verdict,
       licence: own?.title ?? licence,
+      officialWording: ours.officialWording === true,
       state: !found ? 'new' : sameText(before, item.fullStatement) ? 'same' : 'changed',
       ...(found ? { existing: found } : {}),
       ...(found && !sameText(before, item.fullStatement) ? { before } : {}),
