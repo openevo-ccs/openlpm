@@ -31,8 +31,8 @@ import {
   type CfPackage,
 } from '@/lib/importers/caseDirect'
 import { buildCaseImport, isCasePackage, planCaseImport, takeOverWording, withHeadings, type ExistingGoal, type GoalState, type PlannedGoal } from '@/lib/importers/caseExchange'
-import { buildCasePackage, projectLicence, type ExportConnection, type ExportGoal, type ExportHeading } from '@/lib/exporters/casePackage'
-import { downloadBlob } from '@/lib/export-import'
+import { buildCasePackage, caseTable, projectLicence, TABLE_COLUMNS, type ExportConnection, type ExportGoal, type ExportHeading } from '@/lib/exporters/casePackage'
+import { downloadBlob, rowsToXlsxBlob } from '@/lib/export-import'
 import { todayIso, type CanonicalCurriculumItem } from '@/lib/importers/types'
 
 // Formerly the standalone "Import / export" sidebar tab. 2026-09-13
@@ -819,7 +819,7 @@ export function ExportPanel() {
     setBusy(false)
   }
 
-  const exportCase = () => run(async () => {
+  const readPackage = async () => {
     const goals = await allRows<ExportGoal>((from, to) => supabase
       .from('lpm_data_objects').select('id, object_type, title, description, grade_band, subject_area, content, status, updated_at, created_at')
       .eq('project_id', project.id).order('created_at').order('id').range(from, to))
@@ -840,10 +840,21 @@ export function ExportPanel() {
     }
     const { pkg, summary } = buildCasePackage({ project, goals, connections, headings, headingGoals, onlyAccepted, now: new Date().toISOString() })
     if (summary.goals === 0) throw new Error('This project has no learning goals to export.')
+    return { pkg, summary }
+  }
+
+  const exportCase = () => run(async () => {
+    const { pkg, summary } = await readPackage()
     downloadBlob(new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' }), `${project.slug}-case-${todayIso()}.json`)
     const { assessments, archived, notAccepted, proposedLinks } = summary.leftOut
     const out = [assessments && `${assessments} assessment tasks`, archived && `${archived} archived or rejected goals`, notAccepted && `${notAccepted} drafts`, proposedLinks && `${proposedLinks} links that wait for review`].filter(Boolean)
     return `Exported ${summary.goals} entries${summary.headings ? `, ${summary.headings} curriculum headings` : ''} and ${summary.links} links.${out.length ? ` Left out: ${out.join(', ')}.` : ''}`
+  })
+
+  const exportTable = () => run(async () => {
+    const rows = caseTable((await readPackage()).pkg)
+    downloadBlob(await rowsToXlsxBlob(rows, TABLE_COLUMNS), `${project.slug}-goals-${todayIso()}.xlsx`)
+    return `Exported a table with ${rows.length} learning goals.`
   })
 
   const exportJson = () => run(async () => {
@@ -869,9 +880,18 @@ export function ExportPanel() {
           <input type="checkbox" checked={onlyAccepted} onChange={(e) => setOnlyAccepted(e.target.checked)} style={{ marginTop: 3 }} />
           <span style={{ fontSize: 13 }}>Leave out goals that are still drafts</span>
         </label>
-        <button className="btn btn-primary" onClick={exportCase} disabled={busy}>
-          <Download size={14} /> Export as CASE file
-        </button>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-primary" onClick={exportCase} disabled={busy}>
+            <Download size={14} /> Export as CASE file
+          </button>
+          <button className="btn" onClick={exportTable} disabled={busy}>
+            <Download size={14} /> Export as Excel table
+          </button>
+        </div>
+        <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>
+          The Excel table has the levels subject, strand, grade, standard and benchmark. Use it for school planning
+          platforms that load the standards of a school from a table.
+        </p>
       </div>
       <div className="card">
         <h3>OpenLPM file</h3>

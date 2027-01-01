@@ -100,6 +100,15 @@ test('a link written the other way round comes back as it was', () => {
   assert.deepEqual([requires.from_object_id, requires.to_object_id], [at(15), at(11)])
 })
 
+test('the table for planning platforms fills all five levels', () => {
+  const rows = X.caseTable(make().pkg)
+  assert.deepEqual(rows.map((r) => [r.Subject, r.Strand, r.Grade, r.Standard, r.Benchmark]), [
+    ['Biology', 'Cooperation', '5, 6', 'Cooperation', 'Students explain topic 11.'],
+    ['Biology', 'Cooperation', '5, 6', 'Cooperation', 'Students explain topic 12.'],
+    ['Biology', 'Not stated', '5, 6', 'Not stated', 'Students explain topic 15.']])
+  assert.ok(rows.every((r) => X.TABLE_COLUMNS.every((c) => c === 'Code' || r[c])))
+})
+
 test('a goal without a clear licence is not imported', () => {
   const { pkg } = X.buildCasePackage({ project: { ...project, content_license: 'all-rights-reserved' }, goals, connections, now })
   const plan = M.planCaseImport(pkg, [])

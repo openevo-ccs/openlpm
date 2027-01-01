@@ -311,3 +311,42 @@ export function buildCasePackage(input: ExportInput): { pkg: Json; summary: Expo
   }
   return { pkg, summary: { goals: goals.length, headings: headings.length, links, leftOut } }
 }
+
+export const TABLE_COLUMNS = ['Subject', 'Strand', 'Grade', 'Standard', 'Benchmark', 'Code', 'Licence', 'Identifier']
+
+/**
+ * The learning goals of a package as a table with five levels. School planning platforms load a school's
+ * standards from such a table through their support teams. Atlas names these five levels and shows a
+ * standard only when all five are filled, so an empty level says "Not stated".
+ */
+export function caseTable(pkg: Json): Record<string, string>[] {
+  const items = pkg.CFItems as Json[]
+  const byId = new Map(items.map((i) => [i.identifier as string, i]))
+  const up = new Map<string, string>()
+  const isParent = new Set<string>()
+  for (const a of pkg.CFAssociations as Json[]) {
+    if (a.associationType !== 'isChildOf') continue
+    const from = asText(asObject(a.originNodeURI).identifier), to = asText(asObject(a.destinationNodeURI).identifier)
+    if (!byId.has(to)) continue
+    isParent.add(to)
+    if (!up.has(from)) up.set(from, to)
+  }
+  const doc = asObject(pkg.CFDocument)
+  const name = (i: Json) => oneLine(asText(i.abbreviatedStatement) || asText(i.fullStatement))
+  return items.filter((i) => !isParent.has(i.identifier as string) && i.CFItemType === TYPE_NAME.performance_indicator).map((i) => {
+    const path: string[] = []
+    const seen = new Set<string>()
+    for (let p = up.get(i.identifier as string); p && !seen.has(p); p = up.get(p)) { seen.add(p); path.unshift(name(byId.get(p)!)) }
+    const grades = (i.educationLevel as string[] | undefined)?.map((g) => (g === 'KG' ? 'K' : String(Number(g)))).join(', ')
+    return {
+      Subject: (i.subject as string[] | undefined)?.[0] ?? asText(doc.title),
+      Strand: path[0] ?? 'Not stated',
+      Grade: grades || asText(asObject(asObject(i.extensions).openlpm).gradeBand) || 'Not stated',
+      Standard: path.slice(1).join(' > ') || path[0] || 'Not stated',
+      Benchmark: oneLine(asText(i.fullStatement)),
+      Code: asText(i.humanCodingScheme),
+      Licence: asText(asObject(i.licenseURI).title) || asText(asObject(doc.licenseURI).title),
+      Identifier: asText(i.identifier),
+    }
+  })
+}
