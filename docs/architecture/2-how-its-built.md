@@ -34,6 +34,8 @@ flowchart TB
 
 The app queries FWU's official server (`https://mem.bmi.fwu.de/sparql`) directly from the browser. Endpoint, covered states, retired address forms and licence are stated once, in `src/lib/importers/fwu-contract.json`; `npm run health` checks them against the server, the code and the stored data (see `scripts/health/README.md`).
 
+Learning goals can leave and enter a project in the CASE format (1EdTech, version 1.1). `src/lib/exporters/casePackage.ts` writes the file and an Excel table with the five levels subject, strand, grade, standard and benchmark. `src/lib/importers/caseExchange.ts` reads a CASE file or web address, keeps the origin of every goal, and shows what has changed when the same source is opened again. Imported goals start as drafts. Archived goals, assessment tasks and links that wait for review stay out of the export, and sources whose license does not clearly allow reuse cannot be imported. `npm run test:case` checks the round trip, and `python scripts/check_case_schema.py <file>` checks a file against the official schema.
+
 ## The screen map
 
 OpenLPM has two parallel faces on the same project data: a full **researcher workspace**, and a simplified, German-language **student view** nested under the same project route. Both are real, live routes in `src/App.tsx`:

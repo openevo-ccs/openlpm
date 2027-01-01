@@ -26,12 +26,21 @@ export interface CfItem {
   humanCodingScheme?: string
   educationLevel?: string[]
   CFItemType?: string
+  uri?: string
+  abbreviatedStatement?: string
+  subject?: string[]
+  language?: string
+  licenseURI?: CfLicense
+  lastChangeDateTime?: string
+  extensions?: Record<string, unknown>
 }
 
 export interface CfAssociation {
   associationType: string
   originNodeURI: { identifier: string }
   destinationNodeURI: { identifier: string }
+  notes?: string
+  extensions?: Record<string, unknown>
 }
 
 export interface CfPackage {
@@ -44,6 +53,8 @@ export interface CfPackage {
     creator?: string
     publisher?: string
     adoptionStatus?: string
+    language?: string
+    extensions?: Record<string, unknown>
   }
   CFItems: CfItem[]
   CFAssociations?: CfAssociation[]
@@ -101,14 +112,4 @@ export function classifyCfLicense(license: CfLicense | null | undefined): 'ALLOW
   }
   if (text.includes('copyright')) return 'BLOCKED'
   return 'CITATION_ONLY'
-}
-
-/** Leaf items: a CFItem no other item's isChildOf association points to as
- * a destination (i.e. nothing declares itself a child of it). */
-export function leafCfItems(pkg: CfPackage): CfItem[] {
-  const parents = new Set<string>()
-  for (const a of pkg.CFAssociations ?? []) {
-    if (a.associationType === 'isChildOf') parents.add(a.destinationNodeURI.identifier)
-  }
-  return pkg.CFItems.filter((i) => !parents.has(i.identifier))
 }

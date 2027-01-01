@@ -8,17 +8,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
-/** The app's FWU code, bundled so that the check runs exactly what the app runs. */
-export async function loadFwuCore() {
+/** A file of the app's TypeScript, bundled so that the check runs exactly what the app runs. */
+export async function loadAppModule(file) {
   const dir = mkdtempSync(path.join(tmpdir(), 'openlpm-health-'))
-  const out = path.join(dir, 'fwu.mjs')
-  await build({ entryPoints: [path.join(ROOT, 'src/lib/importers/fwuCore.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' })
+  const out = path.join(dir, 'module.mjs')
+  await build({ entryPoints: [path.join(ROOT, file)], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' })
   const mod = await import(pathToFileURL(out).href)
   process.on('exit', () => rmSync(dir, { recursive: true, force: true }))
   return mod
 }
 
 const readIfThere = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '')
+
+export const loadFwuCore = () => loadAppModule('src/lib/importers/fwuCore.ts')
 
 /** Database access for the data checks, or null where no key is at hand. The key is never printed. */
 export function database() {
